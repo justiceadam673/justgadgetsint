@@ -1,5 +1,132 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Hero media
+
+The hero uses [Mobile Phones Under the Spotlight by Anna Shvets](https://www.pexels.com/video/mobile-phones-under-the-spotlight-6624858/),
+available under the [Pexels license](https://www.pexels.com/license/). The still
+image remains visible for the first three seconds before the video fades in.
+
+## Backend API
+
+The backend runs in Next.js Route Handlers on the Node.js runtime and uses the
+MongoDB Node.js driver. Copy `.env.example` to `.env.local`, then set the
+server-side values needed for your deployment:
+
+- `MONGODB_URI`: your MongoDB Atlas connection string. Keep it server-only; do
+  not use a `NEXT_PUBLIC_` prefix or commit the value.
+- `MONGODB_DB`: database name (defaults to `justgadget`).
+- `ADMIN_PASSWORD` and `AUTH_SECRET`: dashboard password and a random secret
+  of at least 32 characters for signed HttpOnly admin sessions.
+- `ADMIN_API_KEY`: optional long, random secret for trusted server-side API
+  clients. Never put it in browser code.
+- `OPENAI_API_KEY`: server-only OpenAI API key for the shopping assistant.
+- `OPENAI_MODEL`: optional OpenAI model name (defaults to `gpt-4o-mini`).
+- `WHATSAPP_ACCESS_TOKEN`: server-only Meta WhatsApp Cloud API access token.
+- `WHATSAPP_PHONE_NUMBER_ID`: the sending WhatsApp Business phone-number ID.
+- `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET`: webhook verification
+  token and Meta app secret used to validate signed webhook requests.
+- `WHATSAPP_ADMIN_NUMBERS`: comma-separated administrator numbers in
+  international digits-only format; only these senders may create listings.
+- `WHATSAPP_ALERT_TO`: destination number for missing-product chat alerts and
+  the legacy administrator allowlist fallback.
+- `WHATSAPP_GRAPH_API_VERSION`: Graph API version (defaults to `v23.0`).
+- `WHATSAPP_ALERT_TEMPLATE`: approved WhatsApp message template name.
+- `WHATSAPP_ALERT_TEMPLATE_LANGUAGE`: template language code (defaults to `en_US`).
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and
+  `CLOUDINARY_API_SECRET`: server-side Cloudinary credentials for permanent
+  product image storage.
+- `SITE_URL`: canonical public origin used when sending product links.
+- `CRON_SECRET`: random secret used to protect the WhatsApp queue worker.
+
+Set the same environment variables in the Vercel project settings for each
+deployment environment. `src/lib/db.ts` reuses one MongoDB client per warm
+runtime instance; it intentionally leaves pool and timeout settings at driver
+defaults until production traffic and Atlas connection metrics justify tuning.
+
+### WhatsApp product publishing
+
+The Meta webhook is `GET/POST /api/whatsapp/webhook`. Configure the callback
+URL as `https://<your-domain>/api/whatsapp/webhook`, enter the same
+`WHATSAPP_VERIFY_TOKEN` in Meta, and subscribe to the `messages` webhook field.
+Meta's signature is verified using `WHATSAPP_APP_SECRET`. Incoming messages
+are durably queued in MongoDB; the webhook does not run AI or image uploads in
+the request itself.
+
+On Vercel, `vercel.json` calls `GET /api/whatsapp/process` every minute. The
+route requires `Authorization: Bearer <CRON_SECRET>` (Vercel supplies this
+header for configured cron jobs). For other hosts, schedule a request to that
+endpoint with the same header. The worker retries processing up to three times
+and recovers jobs left locked for over five minutes.
+
+Send a product photo with a caption, or send product details in text. The
+configured administrator number can reply `EDIT`, send corrections such as
+`Price: ₦85,000`, then reply `APPROVE` to publish or `CANCEL` to discard the
+listing. Products stay draft/pending until complete, and only published
+products appear on `/products`. WhatsApp images are downloaded from Meta and
+stored in Cloudinary; price is never inferred by the AI.
+
+The first request to a publishing API creates MongoDB indexes for the product
+catalog, event queue, and conversation sessions. Ensure the MongoDB database
+user can create indexes. Product documents use the existing `products`
+collection; `whatsapp_events` and `whatsapp_sessions` are added for durable
+queueing and workflow state.
+
+### Public products and admin
+
+- `GET /api/products?q=iphone&category=Phones&sort=price-asc&page=1&limit=24`
+  lists published products and available categories.
+- `GET /api/products/:id` retrieves a published product by ID or slug.
+- `POST /api/products`, `PATCH /api/products/:id`, and
+  `DELETE /api/products/:id` manage products for authenticated admins.
+- `POST /api/products/:id/approve`, `/publish`, or `/reject` changes status.
+- `GET /api/admin/products` and `GET /api/admin/whatsapp/status` require an
+  admin session or a trusted Bearer API key.
+- `/admin` is the dashboard; `/admin/whatsapp` shows integration status without
+  exposing credentials.
+
+Only product details intentionally marked public are returned by public APIs;
+WhatsApp sender numbers, message IDs, and event/media IDs are not included.
+
+### AI shopping assistant
+
+The “Start a conversation” button opens `/assistant`. The assistant uses only
+published database products and sends replies through the OpenAI API. Its
+conversation is saved in the visitor’s browser so it is available if they
+return on that same device. Chat messages are sent to OpenAI to generate
+answers; they are not stored in MongoDB.
+
+When the assistant identifies a specifically requested item that is not in the
+catalog, it attempts to alert `WHATSAPP_ALERT_TO` using Meta WhatsApp Cloud API.
+Create and get Meta approval for a template named `product_request_alert` with
+three body placeholders, for example:
+
+`New product request: {{1}}. Customer message: {{2}}. Conversation reference: {{3}}.`
+
+Set the WhatsApp environment variables above in `.env.local` for local testing
+and in the hosting provider’s server-side environment settings for deployment.
+The access token and OpenAI key must never be exposed in browser code or
+committed. If the WhatsApp alert is not configured or Meta rejects the send,
+the chat tells the visitor that the team could not be notified; it does not
+claim the request was delivered.
+
+### Endpoints
+
+- `GET /api/health`: checks database connectivity.
+- `POST /api/assistant`: answers product questions and sends configured
+  WhatsApp alerts for requested products not in the catalog.
+- `GET /api/products?q=iphone&category=Premium&page=1&limit=24`: lists published
+  products; supports text search, category filtering, sorting, and pagination.
+- `GET /api/products/:id`: gets a published product by MongoDB ID or slug.
+- `POST /api/products`: creates a product.
+- `PATCH /api/products/:id`: updates a product.
+- `DELETE /api/products/:id`: deletes a product.
+- `GET/POST /api/whatsapp/webhook`: verifies and queues Meta webhook events.
+- `GET /api/whatsapp/process`: protected scheduled queue worker.
+
+Monitor Atlas connection counts, API latency, worker failures, and database
+errors after deployment. Revisit driver pool settings only if those
+measurements show a connection-capacity or queueing issue.
+
 ## Getting Started
 
 First, run the development server:

@@ -1,0 +1,176 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { getDb } from '@/lib/db'
+import { ensurePublishingIndexes } from '@/lib/publishing-db'
+import type { WhatsAppQueuedMessage } from '@/lib/whatsapp-events'
+import { verifyWhatsAppSignature } from '@/lib/whatsapp'
+import { MongoServerError } from 'mongodb'
+
+export const runtime = 'nodejs'
+
+const maximumWebhookBytes = 1_000_000
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function safeTokenMatch(expected: string, provided: string) {
+  const expectedDigest = createHash('sha256').update(expected).digest()
+  const providedDigest = createHash('sha256').update(provided).digest()
+  return timingSafeEqual(expectedDigest, providedDigest)
+}
+
+export async function GET(request: Request) {
+  const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN
+  if (!expectedToken) {
+    return new Response('Webhook verification is not configured', {
+      status: 503,
+    })
+  }
+
+  const url = new URL(request.url)
+  const mode = url.searchParams.get('hub.mode') || ''
+  const token = url.searchParams.get('hub.verify_token') || ''
+  const challenge = url.searchParams.get('hub.challenge') || ''
+  if (
+    mode !== 'subscribe' ||
+    !token ||
+    !challenge ||
+    !safeTokenMatch(expectedToken, token)
+  ) {
+    return new Response('Forbidden', { status: 403 })
+  }
+
+  return new Response(challenge, {
+    status: 200,
+    headers: { 'Content-Type': 'text/plain' },
+  })
+}
+
+export async function POST(request: Request) {
+  if (!process.env.WHATSAPP_APP_SECRET) {
+    return Response.json(
+      { error: 'WhatsApp webhook signature validation is not configured' },
+      { status: 503 },
+    )
+  }
+
+  const contentLength = Number(request.headers.get('content-length') || 0)
+  if (contentLength > maximumWebhookBytes) {
+    return Response.json({ error: 'Webhook payload is too large' }, { status: 413 })
+  }
+
+  let rawBody: string
+  try {
+    rawBody = await request.text()
+  } catch (error) {
+    console.error('Unable to read WhatsApp webhook body:', error)
+    return Response.json({ error: 'Unable to read webhook payload' }, { status: 400 })
+  }
+  if (Buffer.byteLength(rawBody, 'utf8') > maximumWebhookBytes) {
+    return Response.json({ error: 'Webhook payload is too large' }, { status: 413 })
+  }
+
+  const signature = request.headers.get('x-hub-signature-256') || ''
+  if (!verifyWhatsAppSignature(rawBody, signature)) {
+    return Response.json({ error: 'Invalid webhook signature' }, { status: 401 })
+  }
+
+  let payload: unknown
+  try {
+    payload = JSON.parse(rawBody)
+  } catch {
+    return Response.json({ error: 'Webhook body must be valid JSON' }, { status: 400 })
+  }
+
+  if (!isRecord(payload) || !Array.isArray(payload.entry)) {
+    return Response.json({ accepted: 0, queued: 0, duplicates: 0 })
+  }
+
+  let accepted = 0
+  let queued = 0
+  let duplicates = 0
+
+  try {
+    await ensurePublishingIndexes()
+    const collection = (await getDb()).collection<WhatsAppQueuedMessage>(
+      'whatsapp_events',
+    )
+
+    for (const entry of payload.entry) {
+      if (!isRecord(entry) || !Array.isArray(entry.changes)) continue
+      for (const change of entry.changes) {
+        if (!isRecord(change) || !isRecord(change.value)) continue
+        const messages = change.value.messages
+        if (!Array.isArray(messages)) continue
+
+        for (const message of messages) {
+          if (!isRecord(message)) continue
+          accepted += 1
+          if (
+            typeof message.id !== 'string' ||
+            message.id.length > 200 ||
+            typeof message.from !== 'string' ||
+            !/^\d{6,20}$/.test(message.from)
+          ) {
+            continue
+          }
+
+          let messageType: 'text' | 'image'
+          let text = ''
+          let mediaId: string | undefined
+          if (message.type === 'text' && isRecord(message.text)) {
+            if (typeof message.text.body !== 'string') continue
+            messageType = 'text'
+            text = message.text.body.trim().slice(0, 4000)
+            if (!text) continue
+          } else if (message.type === 'image' && isRecord(message.image)) {
+            if (
+              typeof message.image.id !== 'string' ||
+              message.image.id.length > 200
+            ) {
+              continue
+            }
+            messageType = 'image'
+            mediaId = message.image.id
+            text =
+              typeof message.image.caption === 'string'
+                ? message.image.caption.trim().slice(0, 4000)
+                : ''
+          } else {
+            continue
+          }
+
+          const queuedMessage: WhatsAppQueuedMessage = {
+            _id: message.id,
+            sender: message.from,
+            messageType,
+            text,
+            ...(mediaId ? { mediaId } : {}),
+            status: 'queued',
+            attempts: 0,
+            receivedAt: new Date(),
+          }
+
+          try {
+            await collection.insertOne(queuedMessage)
+            queued += 1
+          } catch (error) {
+            if (error instanceof MongoServerError && error.code === 11000) {
+              duplicates += 1
+              continue
+            }
+            throw error
+          }
+        }
+      }
+    }
+
+    return Response.json({ accepted, queued, duplicates })
+  } catch (error) {
+    console.error('Failed to queue WhatsApp webhook messages:', error)
+    return Response.json(
+      { error: 'Unable to queue WhatsApp messages' },
+      { status: 503 },
+    )
+  }
+}

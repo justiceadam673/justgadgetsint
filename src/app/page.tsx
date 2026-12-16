@@ -1,28 +1,15 @@
 'use client'
 
 import Image from 'next/image'
-import { AnimatePresence, motion } from 'framer-motion'
-import { useState } from 'react'
+import Link from 'next/link'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
+import { formatNaira } from '@/lib/catalog'
+import type { ProductResponse } from '@/lib/products'
 
-const products = [
-  {
-    name: 'iPhone 15 Pro Max',
-    storage: '256GB',
-    battery: '85%',
-    colour: 'Natural Titanium',
-    price: '₦830,000',
-    image: '/premium-phone.jpg',
-    category: 'Premium',
-  },
-  {
-    name: 'iPhone 17 Air',
-    storage: '256GB',
-    battery: '91%',
-    colour: 'White',
-    price: '₦1,050,000',
-    image: '/new-phone.jpg',
-    category: 'New',
-  },
+const heroMessages = [
+  'Premium phones, thoroughly tested and clearly graded—so you know exactly what you are buying.',
+  'JUSTGadget — trusted devices, honest guidance, confidence in every choice.',
 ]
 
 function SearchIcon() {
@@ -46,12 +33,109 @@ export default function Page() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [heroMessageIndex, setHeroMessageIndex] = useState(0)
+  const [heroMessageLength, setHeroMessageLength] = useState(heroMessages[0].length)
+  const [isDeletingHeroMessage, setIsDeletingHeroMessage] = useState(false)
+  const [showHeroVideo, setShowHeroVideo] = useState(false)
+  const [storeProducts, setStoreProducts] = useState<ProductResponse[]>([])
+  const [productsLoaded, setProductsLoaded] = useState(false)
+  const [productsError, setProductsError] = useState(false)
+  const prefersReducedMotion = useReducedMotion()
+  const heroVideoRef = useRef<HTMLVideoElement>(null)
+  const currentHeroMessage = heroMessages[heroMessageIndex]
+  const visibleHeroMessage = currentHeroMessage.slice(0, heroMessageLength)
 
-  const filteredProducts = products.filter((product) =>
-    `${product.name} ${product.storage} ${product.colour}`
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/products?sort=newest&limit=4', {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Unable to load featured products')
+        const result: unknown = await response.json()
+        if (
+          result &&
+          typeof result === 'object' &&
+          'products' in result &&
+          Array.isArray(result.products)
+        ) {
+          setStoreProducts(result.products as ProductResponse[])
+        }
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        setProductsError(true)
+        console.error('Unable to load featured products:', error)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setProductsLoaded(true)
+      })
+    return () => controller.abort()
+  }, [])
+
+  const filteredProducts = storeProducts.filter((product) =>
+    `${product.name} ${product.storage} ${product.colour} ${product.brand}`
       .toLowerCase()
       .includes(query.toLowerCase()),
   )
+
+  useEffect(() => {
+    if (prefersReducedMotion) return
+
+    let timeoutId: number
+    if (
+      !isDeletingHeroMessage &&
+      heroMessageLength === currentHeroMessage.length
+    ) {
+      timeoutId = window.setTimeout(() => setIsDeletingHeroMessage(true), 2400)
+    } else if (isDeletingHeroMessage && heroMessageLength === 0) {
+      timeoutId = window.setTimeout(() => {
+        setHeroMessageIndex((index) => (index + 1) % heroMessages.length)
+        setIsDeletingHeroMessage(false)
+      }, 300)
+    } else {
+      timeoutId = window.setTimeout(
+        () =>
+          setHeroMessageLength((length) =>
+            length + (isDeletingHeroMessage ? -1 : 1),
+          ),
+        isDeletingHeroMessage ? 18 : 32,
+      )
+    }
+
+    return () => window.clearTimeout(timeoutId)
+  }, [
+    currentHeroMessage,
+    heroMessageLength,
+    isDeletingHeroMessage,
+    prefersReducedMotion,
+  ])
+
+  useEffect(() => {
+    if (prefersReducedMotion !== false) return
+
+    const video = heroVideoRef.current
+    if (!video) return
+
+    let active = true
+    const intervalId = window.setInterval(
+      () => setShowHeroVideo((visible) => !visible),
+      3000,
+    )
+    void video.play().catch((error: unknown) => {
+      if (!active) return
+      window.clearInterval(intervalId)
+      setShowHeroVideo(false)
+      console.warn('Hero video could not play; keeping the still image.', error)
+    })
+
+    return () => {
+      active = false
+      window.clearInterval(intervalId)
+      video.pause()
+    }
+  }, [prefersReducedMotion])
 
   return (
     <main>
@@ -59,7 +143,7 @@ export default function Page() {
         <nav className="navbar" aria-label="Main navigation">
           <a className="brand" href="#" aria-label="JUSTGadget home">
             <span className="brand-mark">
-              <Image src="/justgadget-logo.png" alt="" width={44} height={24} />
+              <Image src="/justgadgets-logo-transparent.png" alt="" width={44} height={24} />
             </span>
             <span>JUSTGadget</span>
           </a>
@@ -76,7 +160,7 @@ export default function Page() {
           </button>
 
           <div className={`nav-links ${menuOpen ? 'open' : ''}`}>
-            <a href="#shop" onClick={() => setMenuOpen(false)}>Shop</a>
+            <Link href="/products" onClick={() => setMenuOpen(false)}>Products</Link>
             <a href="#why-us" onClick={() => setMenuOpen(false)}>Why us</a>
             <a href="#support" onClick={() => setMenuOpen(false)}>Support</a>
           </div>
@@ -90,7 +174,7 @@ export default function Page() {
             >
               <SearchIcon />
             </button>
-            <a className="nav-cta" href="#shop">View deals</a>
+            <Link className="nav-cta" href="/products">View products</Link>
           </div>
 
           <AnimatePresence>
@@ -123,7 +207,7 @@ export default function Page() {
             animate={{ opacity: 1, y: 0 }}
           >
             <span className="pulse" />
-            Verified devices · Bauchi, Nigeria
+            Verified devices · Nigeria
           </motion.div>
           <motion.h1
             initial={{ opacity: 0, y: 24 }}
@@ -135,11 +219,14 @@ export default function Page() {
           </motion.h1>
           <motion.p
             className="hero-lead"
+            aria-label={currentHeroMessage}
+            aria-live="off"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.16, duration: 0.65 }}
           >
-            Premium phones, thoroughly tested and clearly graded—so you know exactly what you are buying.
+            <span aria-hidden="true">{visibleHeroMessage}</span>
+            <span className="typewriter-cursor" aria-hidden="true" />
           </motion.p>
           <motion.div
             className="hero-actions"
@@ -170,14 +257,40 @@ export default function Page() {
           animate={{ opacity: 1, x: 0, rotate: 0 }}
           transition={{ delay: 0.12, duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="visual-label">Just arrived</div>
-          <Image
-            src="/new-phone.jpg"
-            alt="Premium iPhone on display"
-            fill
-            sizes="(max-width: 900px) 94vw, 46vw"
-            priority
-          />
+          <div className="visual-label">JUSTGadget · Device spotlight</div>
+          <video
+            ref={heroVideoRef}
+            className="hero-video"
+            muted
+            loop
+            playsInline
+            preload="auto"
+            poster="/new-phone.jpg"
+            aria-hidden="true"
+            tabIndex={-1}
+          >
+            <source src="/hero-phone-spotlight.mp4" type="video/mp4" />
+          </video>
+          <AnimatePresence initial={false}>
+            {!showHeroVideo && (
+              <motion.div
+                key="hero-still"
+                className="hero-image-layer"
+                initial={{ opacity: 0, scale: 1.035 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 1.035 }}
+                transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <Image
+                  src="/new-phone.jpg"
+                  alt="A premium phone on display"
+                  fill
+                  sizes="(max-width: 900px) 94vw, 46vw"
+                  priority
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
         </motion.div>
       </section>
 
@@ -206,7 +319,7 @@ export default function Page() {
               <motion.article
                 layout
                 className="product-card"
-                key={product.name}
+                key={product.id}
                 initial={{ opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
@@ -215,42 +328,56 @@ export default function Page() {
               >
                 <div className="product-image">
                   <span className="deal-tag">{product.category} deal</span>
-                  <Image
-                    src={product.image}
-                    alt={product.name}
-                    fill
-                    sizes="(max-width: 700px) 92vw, 48vw"
-                  />
+                  {product.image && (
+                    <Image
+                      src={product.image}
+                      alt={product.name}
+                      fill
+                      sizes="(max-width: 700px) 92vw, 48vw"
+                      unoptimized
+                    />
+                  )}
                 </div>
                 <div className="product-info">
                   <div>
                     <p className="product-category">{product.category} collection</p>
                     <h3>{product.name}</h3>
                   </div>
-                  <p className="product-price">{product.price}</p>
+                  <p className="product-price">
+                    {product.price === null
+                      ? 'Contact us'
+                      : formatNaira(product.price)}
+                  </p>
                 </div>
                 <div className="spec-row">
-                  <span><small>Storage</small>{product.storage}</span>
-                  <span><small>Battery health</small>{product.battery}</span>
-                  <span><small>Colour</small>{product.colour}</span>
+                  <span><small>Storage</small>{product.storage || '—'}</span>
+                  <span><small>Battery health</small>{product.battery || '—'}</span>
+                  <span><small>Colour</small>{product.colour || '—'}</span>
                 </div>
-                <a
+                <Link
                   className="card-button"
-                  href={`https://wa.me/?text=${encodeURIComponent(`Hello JUSTGadget, I'm interested in the ${product.name} for ${product.price}.`)}`}
-                  target="_blank"
-                  rel="noreferrer"
+                  href={`/products/${encodeURIComponent(product.slug)}`}
                 >
-                  Enquire on WhatsApp <ArrowIcon />
-                </a>
+                  Enquire Product <ArrowIcon />
+                </Link>
               </motion.article>
             ))}
           </AnimatePresence>
         </motion.div>
 
-        {filteredProducts.length === 0 && (
+        {productsLoaded && filteredProducts.length === 0 && (
           <div className="no-results">
-            <p>No gadgets match “{query}”.</p>
-            <button type="button" onClick={() => setQuery('')}>Clear search</button>
+            <p>
+              {query
+                ? `No gadgets match “${query}”.`
+                : productsError
+                  ? 'Products are temporarily unavailable. Please try again shortly.'
+                  : 'No products are currently published.'}
+            </p>
+            {query && (
+              <button type="button" onClick={() => setQuery('')}>Clear search</button>
+            )}
+            <Link href="/products">Browse all products</Link>
           </div>
         )}
       </section>
@@ -262,9 +389,7 @@ export default function Page() {
         </div>
         <a
           className="support-button"
-          href="https://wa.me/?text=Hello%20JUSTGadget%2C%20I%20need%20help%20choosing%20a%20phone."
-          target="_blank"
-          rel="noreferrer"
+          href="/assistant"
         >
           Start a conversation <ArrowIcon />
         </a>
@@ -273,14 +398,14 @@ export default function Page() {
       <footer>
         <a className="brand footer-brand" href="#">
           <span className="brand-mark">
-            <Image src="/justgadget-logo.png" alt="" width={44} height={24} />
+            <Image src="/justgadgets-logo-transparent.png" alt="" width={44} height={24} />
           </span>
           <span>JUSTGadget</span>
         </a>
         <p>Tested · Trusted · Transparent</p>
-        <a href="/JUSTGadget-Professional-Study-Handout.pdf" target="_blank" rel="noreferrer">
+        {/* <a href="/JUSTGadget-Professional-Study-Handout.pdf" target="_blank" rel="noreferrer">
           Study guide
-        </a>
+        </a> */}
         <p>© 2026 JUSTGadget</p>
       </footer>
     </main>
