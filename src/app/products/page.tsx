@@ -1,242 +1,116 @@
-'use client'
-
-import Image from 'next/image'
+import type { Metadata } from 'next'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
-import type { ProductResponse } from '@/lib/products'
-import { formatNaira } from '@/lib/catalog'
+import { SiteHeader } from '@/components/layout/site-header'
+import { SiteFooter } from '@/components/layout/site-footer'
+import { ProductCard } from '@/components/products/product-card'
+import { getCategories, queryProducts, type ProductSort } from '@/lib/catalog-queries'
+import { safely } from '@/lib/store-info'
 
-interface ProductListing {
-  products: ProductResponse[]
-  categories: string[]
-  pagination: {
-    page: number
-    pages: number
-    total: number
+export const dynamic = 'force-dynamic'
+
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> }
+
+const sorts: { value: ProductSort; label: string }[] = [
+  { value: 'newest', label: 'Newest' },
+  { value: 'popular', label: 'Best selling' },
+  { value: 'price-asc', label: 'Price: low to high' },
+  { value: 'price-desc', label: 'Price: high to low' },
+]
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || ''
+const num = (v: string) => (v && /^\d{1,9}$/.test(v) ? Number(v) : undefined)
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const sp = await searchParams
+  const category = one(sp.category)
+  const q = one(sp.q)
+  const title = category ? `${category} | JUSTGadget` : q ? `Search: ${q} | JUSTGadget` : 'Products | JUSTGadget'
+  return {
+    title,
+    description: 'Browse tested phones, laptops and gadgets with clear prices in Naira.',
+    alternates: { canonical: category ? `/products?category=${encodeURIComponent(category)}` : '/products' },
+    robots: q ? { index: false } : undefined,
   }
 }
 
-export default function ProductsPage() {
-  const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('')
-  const [sort, setSort] = useState('newest')
-  const [page, setPage] = useState(1)
-  const [listing, setListing] = useState<ProductListing | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [retry, setRetry] = useState(0)
+export default async function ProductsPage({ searchParams }: Props) {
+  const sp = await searchParams
+  const q = one(sp.q).slice(0, 100)
+  const category = one(sp.category).slice(0, 100)
+  const sortParam = one(sp.sort)
+  const sort = (sorts.some((s) => s.value === sortParam) ? sortParam : 'newest') as ProductSort
+  const page = Math.max(1, Number(one(sp.page)) || 1)
+  const inStock = one(sp.stock) === '1'
+  const onSale = one(sp.sale) === '1'
+  const minPrice = num(one(sp.min))
+  const maxPrice = num(one(sp.max))
 
-  useEffect(() => {
-    const controller = new AbortController()
-    const params = new URLSearchParams({
-      q: query,
-      sort,
-      page: String(page),
-      limit: '24',
-    })
-    if (category) params.set('category', category)
+  const [result, categories] = await Promise.all([
+    queryProducts({ q: q || undefined, category: category || undefined, sort, page, inStock, onSale, minPrice, maxPrice, limit: 12 }).catch((error) => {
+      console.error('Catalogue query failed:', error)
+      return null
+    }),
+    safely(getCategories, []),
+  ])
 
-    void Promise.resolve()
-      .then(() => {
-        setLoading(true)
-        setError('')
-        return fetch(`/api/products?${params.toString()}`, {
-          signal: controller.signal,
-          cache: 'no-store',
-        })
-      })
-      .then(async (response) => {
-        const result: unknown = await response.json()
-        if (!response.ok) {
-          const message =
-            result && typeof result === 'object' && 'error' in result &&
-            typeof result.error === 'string'
-              ? result.error
-              : 'Unable to load products'
-          throw new Error(message)
-        }
-        return result as ProductListing
-      })
-      .then(setListing)
-      .catch((cause: unknown) => {
-        if (cause instanceof DOMException && cause.name === 'AbortError') return
-        setError(
-          cause instanceof Error ? cause.message : 'Unable to load products',
-        )
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-
-    return () => controller.abort()
-  }, [category, page, query, retry, sort])
-
-  function updateFilter(update: () => void) {
-    setPage(1)
-    update()
-  }
+  const params = new URLSearchParams()
+  if (q) params.set('q', q)
+  if (category) params.set('category', category)
+  if (sort !== 'newest') params.set('sort', sort)
+  if (inStock) params.set('stock', '1')
+  if (onSale) params.set('sale', '1')
+  if (minPrice !== undefined) params.set('min', String(minPrice))
+  if (maxPrice !== undefined) params.set('max', String(maxPrice))
+  const pageHref = (p: number) => `/products?${new URLSearchParams({ ...Object.fromEntries(params), page: String(p) })}`
 
   return (
     <main className="store-page">
-      <header className="store-header">
-        <Link className="brand" href="/" aria-label="JUSTGadget home">
-          <span className="brand-mark">JG</span>
-          <span>JUSTGadget</span>
-        </Link>
-        <nav aria-label="Store navigation">
-          <Link href="/">Home</Link>
-          <Link href="/products" aria-current="page">Products</Link>
-          <Link href="/assistant">Ask our assistant</Link>
-        </nav>
-      </header>
-
-      <section className="deals product-catalog">
-        <div className="section-heading">
-          <div>
-            <p className="section-kicker">JUSTGadget collection</p>
-            <h1>Shop products</h1>
-            <p className="catalog-intro">
-              Discover available products, with clear details and honest prices.
-            </p>
-          </div>
+      <SiteHeader />
+      <section className="product-catalog">
+        <div className="catalog-intro">
+          <p className="section-kicker">The catalogue</p>
+          <h1>{category || 'All products'}</h1>
         </div>
 
-        <div className="catalog-filters" aria-label="Product filters">
-          <label>
-            <span>Search products</span>
-            <input
-              type="search"
-              value={query}
-              onChange={(event) =>
-                updateFilter(() => setQuery(event.target.value))
-              }
-              placeholder="Search name, brand, or details"
-            />
-          </label>
-          <label>
-            <span>Category</span>
-            <select
-              value={category}
-              onChange={(event) =>
-                updateFilter(() => setCategory(event.target.value))
-              }
-            >
-              <option value="">All categories</option>
-              {(listing?.categories || []).map((item) => (
-                <option key={item} value={item}>{item}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Sort by</span>
-            <select
-              value={sort}
-              onChange={(event) =>
-                updateFilter(() => setSort(event.target.value))
-              }
-            >
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="price-asc">Price: low to high</option>
-              <option value="price-desc">Price: high to low</option>
-            </select>
-          </label>
-        </div>
+        <form className="admin-filters jg-filters" method="get" action="/products">
+          <input type="search" name="q" defaultValue={q} placeholder="Search gadgets" aria-label="Search" />
+          <select name="category" defaultValue={category} aria-label="Category">
+            <option value="">All categories</option>
+            {categories.map((c) => <option key={c.slug} value={c.name}>{c.name} ({c.count})</option>)}
+          </select>
+          <select name="sort" defaultValue={sort} aria-label="Sort">
+            {sorts.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+          </select>
+          <input type="number" name="min" min="0" placeholder="Min ₦" defaultValue={minPrice} aria-label="Minimum price" />
+          <input type="number" name="max" min="0" placeholder="Max ₦" defaultValue={maxPrice} aria-label="Maximum price" />
+          <label><input type="checkbox" name="stock" value="1" defaultChecked={inStock} /> In stock</label>
+          <label><input type="checkbox" name="sale" value="1" defaultChecked={onSale} /> On sale</label>
+          <button type="submit" className="primary-button">Apply</button>
+          {(q || category || inStock || onSale || minPrice !== undefined || maxPrice !== undefined) && <Link href="/products">Clear</Link>}
+        </form>
 
-        {loading && (
-          <p className="catalog-message" role="status">Loading products…</p>
-        )}
-        {error && (
-          <div className="catalog-message catalog-error" role="alert">
-            <p>{error}</p>
-            <button type="button" onClick={() => setRetry((current) => current + 1)}>
-              Try again
-            </button>
-          </div>
-        )}
-        {!loading && !error && listing?.products.length === 0 && (
-          <div className="catalog-message">
-            <h2>No products found</h2>
-            <p>
-              {query || category
-                ? 'Try another search or category.'
-                : 'New products will appear here as soon as they are published.'}
-            </p>
-          </div>
-        )}
-
-        {!error && (listing?.products.length || 0) > 0 && (
+        {result === null ? (
+          <div className="catalog-message catalog-error" role="alert">Products are temporarily unavailable. Please try again shortly.</div>
+        ) : result.products.length ? (
           <>
-            <div className="product-grid catalog-grid">
-              {listing?.products.map((product) => (
-                <article className="product-card" key={product.id}>
-                  <Link
-                    className="product-image"
-                    href={`/products/${encodeURIComponent(product.slug)}`}
-                    aria-label={`View ${product.name}`}
-                  >
-                    {product.category && (
-                      <span className="deal-tag">{product.category}</span>
-                    )}
-                    {product.image ? (
-                      <Image
-                        src={product.image}
-                        alt={product.name}
-                        fill
-                        sizes="(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 30vw"
-                        unoptimized
-                      />
-                    ) : (
-                      <span className="image-placeholder">JUSTGadget</span>
-                    )}
-                  </Link>
-                  <div className="product-info">
-                    <div>
-                      <p className="product-category">{product.category}</p>
-                      <h2>{product.name}</h2>
-                    </div>
-                    <p className="product-price">
-                      {product.price === null
-                        ? 'Contact us'
-                        : formatNaira(product.price)}
-                    </p>
-                  </div>
-                  {product.description && (
-                    <p className="catalog-description">{product.description}</p>
-                  )}
-                  <Link
-                    className="card-button"
-                    href={`/products/${encodeURIComponent(product.slug)}`}
-                  >
-                    View details <span aria-hidden="true">→</span>
-                  </Link>
-                </article>
-              ))}
-            </div>
-            {listing && listing.pagination.pages > 1 && (
-              <div className="catalog-pagination" aria-label="Product pages">
-                <button
-                  type="button"
-                  disabled={page <= 1 || loading}
-                  onClick={() => setPage((current) => current - 1)}
-                >
-                  Previous
-                </button>
-                <span>
-                  Page {listing.pagination.page} of {listing.pagination.pages}
-                </span>
-                <button
-                  type="button"
-                  disabled={page >= listing.pagination.pages || loading}
-                  onClick={() => setPage((current) => current + 1)}
-                >
-                  Next
-                </button>
-              </div>
+            <p className="catalog-message">{result.pagination.total} product{result.pagination.total === 1 ? '' : 's'}</p>
+            <div className="product-grid">{result.products.map((p) => <ProductCard key={p.id} product={p} />)}</div>
+            {result.pagination.pages > 1 && (
+              <nav className="catalog-pagination" aria-label="Pagination">
+                {page > 1 ? <Link href={pageHref(page - 1)}>← Previous</Link> : <span />}
+                <span>Page {page} of {result.pagination.pages}</span>
+                {page < result.pagination.pages ? <Link href={pageHref(page + 1)}>Next →</Link> : <span />}
+              </nav>
             )}
           </>
+        ) : (
+          <div className="no-results">
+            <p>{q || category ? 'No gadgets match your search.' : 'No products are currently published.'}</p>
+            <Link href="/products">Reset filters</Link>
+          </div>
         )}
       </section>
+      <SiteFooter />
     </main>
   )
 }

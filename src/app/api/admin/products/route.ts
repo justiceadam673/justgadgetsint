@@ -1,4 +1,4 @@
-import { authorizeAdmin } from '@/lib/admin-auth'
+import { adminGate } from '@/lib/auth'
 import { getDb } from '@/lib/db'
 import { productStatuses, toProductResponse, type ProductDocument } from '@/lib/products'
 import { ensurePublishingIndexes } from '@/lib/publishing-db'
@@ -11,7 +11,7 @@ function escapeRegex(value: string) {
 }
 
 export async function GET(request: Request) {
-  const unauthorized = authorizeAdmin(request)
+  const unauthorized = await adminGate(request)
   if (unauthorized) return unauthorized
 
   const url = new URL(request.url)

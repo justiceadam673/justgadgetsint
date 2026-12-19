@@ -54,8 +54,9 @@ export async function uploadProductImage(
   )
 
   if (!response.ok) {
-    console.error(`Cloudinary upload failed with status ${response.status}`)
-    throw new Error('Product image upload failed')
+    const responseText = await response.text().catch(() => '')
+    console.error(`Cloudinary upload failed with status ${response.status}: ${responseText.slice(0, 500)}`)
+    throw new Error(`Product image upload failed (${response.status})`)
   }
 
   const result: unknown = await response.json()

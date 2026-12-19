@@ -1,4 +1,5 @@
-import { authorizeAdmin } from '@/lib/admin-auth'
+import { revalidateCatalog } from '@/lib/cache'
+import { adminGate } from '@/lib/auth'
 import { getDb } from '@/lib/db'
 import { getSiteUrl } from '@/lib/site-url'
 import {
@@ -17,14 +18,14 @@ type RouteContext = {
 }
 
 export async function POST(request: Request, context: RouteContext) {
-  const unauthorized = authorizeAdmin(request)
+  const unauthorized = await adminGate(request)
   if (unauthorized) return unauthorized
 
   const { id, action } = await context.params
   if (!ObjectId.isValid(id)) {
     return Response.json({ error: 'Invalid product ID' }, { status: 400 })
   }
-  if (!['approve', 'publish', 'reject'].includes(action)) {
+  if (!['approve', 'publish', 'reject', 'unpublish'].includes(action)) {
     return Response.json({ error: 'Unsupported product action' }, { status: 404 })
   }
 
@@ -34,6 +35,19 @@ export async function POST(request: Request, context: RouteContext) {
     const product = await collection.findOne({ _id: new ObjectId(id) })
     if (!product) {
       return Response.json({ error: 'Product not found' }, { status: 404 })
+    }
+
+    if (action === 'unpublish') {
+      const updatedAt = new Date()
+      await collection.updateOne(
+        { _id: product._id },
+        { $set: { status: 'draft', updatedAt } },
+      )
+      revalidateCatalog(product.slug)
+      return Response.json({
+        product: toProductResponse({ ...product, status: 'draft', updatedAt }, true),
+        notificationSent: false,
+      })
     }
 
     if (action === 'reject') {
@@ -80,6 +94,7 @@ export async function POST(request: Request, context: RouteContext) {
       { $set: { status: 'published', publishedAt, updatedAt } },
     )
 
+    revalidateCatalog(product.slug)
     let notificationSent = false
     if (product.source === 'whatsapp' && product.whatsappSender) {
       const siteUrl = getSiteUrl()

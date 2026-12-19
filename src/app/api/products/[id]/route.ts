@@ -1,4 +1,5 @@
-import { authorizeAdmin } from '@/lib/admin-auth'
+import { revalidateCatalog } from '@/lib/cache'
+import { adminGate } from '@/lib/auth'
 import { getDb } from '@/lib/db'
 import {
   createProductSlug,
@@ -42,7 +43,7 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const unauthorized = authorizeAdmin(request)
+  const unauthorized = await adminGate(request)
   if (unauthorized) return unauthorized
 
   const { id } = await context.params
@@ -92,6 +93,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       { $set: { ...parsed.data, slug, updatedAt } },
     )
 
+    revalidateCatalog(slug)
     return Response.json({
       product: toProductResponse({
         ...parsed.data,
@@ -108,7 +110,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(request: Request, context: RouteContext) {
-  const unauthorized = authorizeAdmin(request)
+  const unauthorized = await adminGate(request)
   if (unauthorized) return unauthorized
 
   const { id } = await context.params
@@ -123,6 +125,7 @@ export async function DELETE(request: Request, context: RouteContext) {
     }
 
     await result.collection.deleteOne({ _id: result.product._id })
+    revalidateCatalog(result.product.slug)
     return Response.json({ success: true })
   } catch (error) {
     console.error('Failed to delete product:', error)

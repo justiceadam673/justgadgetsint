@@ -1,3 +1,5 @@
+import { clientIp, errorResponse } from '@/lib/api'
+import { rateLimit } from '@/lib/rate-limit'
 import {
   adminSessionCookie,
   clearAdminSessionCookie,
@@ -16,6 +18,11 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  try {
+    await rateLimit('admin-login', clientIp(request), 10, 900)
+  } catch (error) {
+    return errorResponse(error)
+  }
   if (!isAdminSessionConfigured()) {
     return Response.json(
       { error: 'Set ADMIN_PASSWORD and a 32-character AUTH_SECRET first' },

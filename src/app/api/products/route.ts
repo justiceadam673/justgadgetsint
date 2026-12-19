@@ -1,4 +1,4 @@
-import { authorizeAdmin } from '@/lib/admin-auth'
+import { adminGate } from '@/lib/auth'
 import { getDb } from '@/lib/db'
 import {
   createProductSlug,
@@ -101,7 +101,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const unauthorized = authorizeAdmin(request)
+  const unauthorized = await adminGate(request)
   if (unauthorized) return unauthorized
 
   let body: unknown

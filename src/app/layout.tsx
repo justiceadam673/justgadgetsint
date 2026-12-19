@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { getSiteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getSiteUrl() || "http://localhost:3000"),
+  openGraph: { siteName: "JUSTGadget", type: "website", locale: "en_NG" },
+  twitter: { card: "summary_large_image" },
   title: "JUSTGadget | Tested Gadgets. Honest Prices.",
   description: "Premium phones, tested devices and honest after-sales support in Bauchi.",
 };

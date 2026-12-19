@@ -1,0 +1,37 @@
+import Image from 'next/image'
+import Link from 'next/link'
+
+export function SiteFooter({ whatsapp }: { whatsapp?: string }) {
+  return (
+    <footer className="jg-footer">
+      <div className="jg-footer-grid">
+        <div>
+          <Link className="brand footer-brand" href="/">
+            <span className="brand-mark"><Image src="/justgadgets-logo-transparent.png" alt="" width={44} height={24} /></span>
+            <span>JUSTGadget</span>
+          </Link>
+          <p>Tested · Trusted · Transparent</p>
+        </div>
+        <div>
+          <h3>Shop</h3>
+          <Link href="/products">All products</Link>
+          <Link href="/deals">Deals</Link>
+          <Link href="/cart">Cart</Link>
+        </div>
+        <div>
+          <h3>Account</h3>
+          <Link href="/account">My account</Link>
+          <Link href="/account/orders">Order tracking</Link>
+          <Link href="/account/wishlist">Wishlist</Link>
+        </div>
+        <div>
+          <h3>Help</h3>
+          <Link href="/support">Support</Link>
+          <Link href="/assistant">Shopping assistant</Link>
+          {whatsapp && <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer">WhatsApp us</a>}
+        </div>
+      </div>
+      <p className="jg-copy">© {new Date().getFullYear()} JUSTGadget. Secure payments by Paystack.</p>
+    </footer>
+  )
+}

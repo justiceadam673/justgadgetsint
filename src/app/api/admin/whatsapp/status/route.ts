@@ -1,4 +1,4 @@
-import { authorizeAdmin } from '@/lib/admin-auth'
+import { adminGate } from '@/lib/auth'
 import { getDb } from '@/lib/db'
 import { isWhatsAppWebhookConfigured, whatsAppApiVersion } from '@/lib/whatsapp'
 import { getSiteUrl } from '@/lib/site-url'
@@ -8,7 +8,7 @@ import type { ProductDocument } from '@/lib/products'
 export const runtime = 'nodejs'
 
 export async function GET(request: Request) {
-  const unauthorized = authorizeAdmin(request)
+  const unauthorized = await adminGate(request)
   if (unauthorized) return unauthorized
 
   try {

@@ -1,3 +1,5 @@
+import { handleCustomerMessage } from '@/lib/whatsapp-customer'
+import { revalidateCatalog } from '@/lib/cache'
 import { getDb } from '@/lib/db'
 import { uploadProductImage } from '@/lib/cloudinary'
 import { extractProductDetails, type ExtractedProductDetails } from '@/lib/product-extraction'
@@ -320,6 +322,7 @@ async function processTextMessage(
         $addToSet: { whatsappEventIds: event._id },
       },
     )
+    revalidateCatalog(active.slug)
     await updateSession(sessions, sender, null, 'closed')
     await sendWhatsAppText(
       sender,
@@ -459,11 +462,15 @@ async function processImageMessage(
   })
 }
 
-async function processIncomingMessage(event: WhatsAppQueuedMessage) {
+async function processIncomingMessage(
+  event: WhatsAppQueuedMessage,
+): Promise<'completed' | 'ignored'> {
   const sender = normalizeWhatsAppNumber(event.sender)
   if (!isAuthorizedWhatsAppSender(sender)) {
-    console.warn(`Ignored WhatsApp message from unauthorized sender ${sender}`)
-    return 'ignored' as const
+    // Not an administrator: route to the customer shopping flow, which has no
+    // product-management capabilities whatsoever.
+    await handleCustomerMessage(event)
+    return 'completed' as const
   }
 
   const db = await getDb()

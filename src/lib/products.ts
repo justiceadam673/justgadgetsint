@@ -1,4 +1,5 @@
 import type { Document, ObjectId } from 'mongodb'
+import { describeProductPricing } from '@/lib/pricing'
 
 export const productStatuses = [
   'draft',
@@ -30,7 +31,26 @@ export interface ProductInput {
   source: ProductSource
   whatsappSender?: string
   whatsappMessageId?: string
+  // --- e-commerce extensions (all optional for legacy compatibility) ---
+  model?: string
+  specifications?: Record<string, string>
+  stockQuantity?: number
+  lowStockThreshold?: number
+  trackInventory?: boolean
+  availability?: ProductAvailability
+  isFeatured?: boolean
+  isOnSale?: boolean
+  compareAtPrice?: number | null
+  discountPrice?: number | null
 }
+
+export const productAvailabilities = [
+  'in_stock',
+  'out_of_stock',
+  'preorder',
+  'discontinued',
+] as const
+export type ProductAvailability = (typeof productAvailabilities)[number]
 
 export interface ProductDocument extends ProductInput, Document {
   _id: ObjectId
@@ -39,6 +59,9 @@ export interface ProductDocument extends ProductInput, Document {
   publishedAt?: Date | null
   whatsappEventIds?: string[]
   whatsappMediaIds?: string[]
+  soldCount?: number
+  ratingAverage?: number
+  ratingCount?: number
 }
 
 export interface ProductResponse extends ProductInput {
@@ -46,6 +69,16 @@ export interface ProductResponse extends ProductInput {
   createdAt: string
   updatedAt: string
   publishedAt?: string | null
+  /** Price the customer actually pays (discountPrice when a sale is active). */
+  effectivePrice: number | null
+  discountPercent: number | null
+  inStock: boolean
+  /** Remaining units, only exposed when inventory is tracked. */
+  stockRemaining: number | null
+  lowStock: boolean
+  soldCount: number
+  ratingAverage: number
+  ratingCount: number
 }
 
 const productStatusesSet = new Set<string>(productStatuses)
@@ -228,6 +261,81 @@ export function parseProductInput(
     return { error: 'tags must be an array of at most 20 short strings' }
   }
 
+  const model = textValue(record.model, 'model', 120)
+  if ('error' in model) return model
+
+  let specifications: Record<string, string> | undefined
+  if (record.specifications !== undefined && record.specifications !== null) {
+    const spec = record.specifications
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+      return { error: 'specifications must be an object of text values' }
+    }
+    const entries = Object.entries(spec as Record<string, unknown>)
+    if (entries.length > 30) return { error: 'At most 30 specifications are allowed' }
+    specifications = {}
+    for (const [key, val] of entries) {
+      if (
+        !/^[\w][\w .\-/()]{0,59}$/.test(key) ||
+        typeof val !== 'string' ||
+        val.trim().length > 300
+      ) {
+        return { error: 'specifications must use short names and text values' }
+      }
+      if (val.trim()) specifications[key] = val.trim()
+    }
+  }
+
+  const money = (
+    value: unknown,
+    field: string,
+  ): { data: number | null } | { error: string } => {
+    if (value === undefined || value === null || value === '') return { data: null }
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
+      return { data: value }
+    }
+    return { error: `${field} must be a non-negative integer amount in NGN` }
+  }
+  const compareAtPrice = money(record.compareAtPrice, 'compareAtPrice')
+  if ('error' in compareAtPrice) return compareAtPrice
+  const discountPrice = money(record.discountPrice, 'discountPrice')
+  if ('error' in discountPrice) return discountPrice
+  if (
+    discountPrice.data !== null &&
+    price !== null &&
+    discountPrice.data >= price
+  ) {
+    return { error: 'discountPrice must be lower than the regular price' }
+  }
+
+  const intField = (
+    value: unknown,
+    field: string,
+    max = 1_000_000,
+  ): { data: number | undefined } | { error: string } => {
+    if (value === undefined || value === null || value === '') return { data: undefined }
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max) {
+      return { data: value }
+    }
+    return { error: `${field} must be a whole number between 0 and ${max}` }
+  }
+  const stockQuantity = intField(record.stockQuantity, 'stockQuantity')
+  if ('error' in stockQuantity) return stockQuantity
+  const lowStockThreshold = intField(record.lowStockThreshold, 'lowStockThreshold', 10_000)
+  if ('error' in lowStockThreshold) return lowStockThreshold
+
+  for (const flag of ['trackInventory', 'isFeatured', 'isOnSale'] as const) {
+    if (record[flag] !== undefined && typeof record[flag] !== 'boolean') {
+      return { error: `${flag} must be true or false` }
+    }
+  }
+  if (
+    record.availability !== undefined &&
+    (typeof record.availability !== 'string' ||
+      !(productAvailabilities as readonly string[]).includes(record.availability))
+  ) {
+    return { error: 'availability is not supported' }
+  }
+
   const slugSource = name.data
   return {
     data: {
@@ -259,6 +367,24 @@ export function parseProductInput(
       ...(typeof record.whatsappMessageId === 'string'
         ? { whatsappMessageId: record.whatsappMessageId }
         : {}),
+      ...(model.data ? { model: model.data } : {}),
+      ...(specifications && Object.keys(specifications).length
+        ? { specifications }
+        : {}),
+      ...(stockQuantity.data !== undefined ? { stockQuantity: stockQuantity.data } : {}),
+      ...(lowStockThreshold.data !== undefined
+        ? { lowStockThreshold: lowStockThreshold.data }
+        : {}),
+      ...(typeof record.trackInventory === 'boolean'
+        ? { trackInventory: record.trackInventory }
+        : {}),
+      ...(typeof record.availability === 'string'
+        ? { availability: record.availability as ProductAvailability }
+        : {}),
+      ...(typeof record.isFeatured === 'boolean' ? { isFeatured: record.isFeatured } : {}),
+      ...(typeof record.isOnSale === 'boolean' ? { isOnSale: record.isOnSale } : {}),
+      compareAtPrice: compareAtPrice.data,
+      discountPrice: discountPrice.data,
     },
   }
 }
@@ -268,7 +394,36 @@ export function toProductResponse(
   includePrivate = false,
 ): ProductResponse {
   const image = product.image || product.images?.[0] || ''
+  const pricing = describeProductPricing(product)
   return {
+    ...(product.model ? { model: product.model } : {}),
+    ...(product.specifications ? { specifications: product.specifications } : {}),
+    ...(typeof product.compareAtPrice === 'number'
+      ? { compareAtPrice: product.compareAtPrice }
+      : {}),
+    ...(typeof product.discountPrice === 'number'
+      ? { discountPrice: product.discountPrice }
+      : {}),
+    ...(product.isFeatured ? { isFeatured: true } : {}),
+    ...(product.isOnSale ? { isOnSale: true } : {}),
+    ...(product.trackInventory !== undefined
+      ? { trackInventory: product.trackInventory }
+      : {}),
+    ...(product.availability ? { availability: product.availability } : {}),
+    ...(includePrivate && typeof product.stockQuantity === 'number'
+      ? { stockQuantity: product.stockQuantity }
+      : {}),
+    ...(includePrivate && typeof product.lowStockThreshold === 'number'
+      ? { lowStockThreshold: product.lowStockThreshold }
+      : {}),
+    effectivePrice: pricing.effectivePrice,
+    discountPercent: pricing.discountPercent,
+    inStock: pricing.inStock,
+    stockRemaining: pricing.stockRemaining,
+    lowStock: pricing.lowStock,
+    soldCount: product.soldCount || 0,
+    ratingAverage: product.ratingAverage || 0,
+    ratingCount: product.ratingCount || 0,
     id: product._id.toHexString(),
     slug: product.slug || product._id.toHexString(),
     name: product.name,

@@ -54,8 +54,13 @@ export function createAdminSession(password: string) {
   }
 }
 
+export const adminSessionCookieName = sessionCookieName
+
 export function hasValidAdminSession(request: Request) {
-  const token = getCookieValue(request, sessionCookieName)
+  return verifyAdminToken(getCookieValue(request, sessionCookieName))
+}
+
+export function verifyAdminToken(token: string) {
   const [payload, signature, ...rest] = token.split('.')
   const secret = process.env.AUTH_SECRET
   if (!payload || !signature || rest.length > 0 || !secret || secret.length < 32) {
