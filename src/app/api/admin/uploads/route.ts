@@ -33,6 +33,11 @@ export async function POST(request: Request) {
       const uploaded = await uploadProductImage({ bytes, mimeType: kind.mime, filename: `${id}.${kind.ext}` }, id)
       return json({ url: uploaded.url, thumbnailUrl: uploaded.thumbnailUrl })
     } catch (cloudinaryError) {
+      if (process.env.VERCEL) {
+        // Vercel's file system is read-only, so there is no local fallback.
+        console.error('Cloudinary upload failed:', cloudinaryError)
+        throw new ApiError(502, 'The image could not be saved to Cloudinary. Check the Cloudinary keys in Vercel.')
+      }
       console.warn('Cloudinary upload failed; using local product image storage:', cloudinaryError)
       const uploadDirectory = path.join(process.cwd(), 'public', 'uploads')
       await mkdir(uploadDirectory, { recursive: true })
