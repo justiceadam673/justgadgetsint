@@ -49,13 +49,15 @@ The Meta webhook is `GET/POST /api/whatsapp/webhook`. Configure the callback
 URL as `https://<your-domain>/api/whatsapp/webhook`, enter the same
 `WHATSAPP_VERIFY_TOKEN` in Meta, and subscribe to the `messages` webhook field.
 Meta's signature is verified using `WHATSAPP_APP_SECRET`. Incoming messages
-are durably queued in MongoDB; the webhook does not run AI or image uploads in
-the request itself.
+are durably queued in MongoDB. The webhook answers Meta first, then processes
+the queue right after the response is sent.
 
-On Vercel, `vercel.json` calls `GET /api/whatsapp/process` every minute. The
-route requires `Authorization: Bearer <CRON_SECRET>` (Vercel supplies this
-header for configured cron jobs). For other hosts, schedule a request to that
-endpoint with the same header. The worker retries processing up to three times
+On Vercel, `vercel.json` also calls `GET /api/whatsapp/process` once a day to
+pick up messages that a webhook run could not finish. Keep every schedule in
+`vercel.json` to once a day at most: on the Hobby plan Vercel rejects the whole
+deployment otherwise. The route requires `Authorization: Bearer <CRON_SECRET>`
+(Vercel supplies this header for configured cron jobs). For other hosts,
+schedule a request to that endpoint with the same header. The worker retries processing up to three times
 and recovers jobs left locked for over five minutes.
 
 Send a product photo with a caption, or send product details in text. The

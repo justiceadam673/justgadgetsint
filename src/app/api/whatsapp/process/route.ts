@@ -23,7 +23,7 @@ async function runWorker(request: Request) {
   }
 
   try {
-    const result = await processWhatsAppQueue(1)
+    const result = await processWhatsAppQueue(10)
     return Response.json({ ok: true, ...result })
   } catch (error) {
     console.error('WhatsApp queue worker failed:', error)
