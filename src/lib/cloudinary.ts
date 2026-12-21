@@ -35,7 +35,8 @@ export async function uploadProductImage(
     overwrite: 'true',
     public_id: publicId,
     timestamp,
-    transformation: 'q_auto,f_auto',
+    // f_auto only works when an image is delivered, not when it is uploaded.
+    transformation: 'q_auto',
   }
   const signature = cloudinarySignature(parameters, apiSecret)
   const form = new FormData()
