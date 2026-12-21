@@ -489,9 +489,16 @@ async function claimNextEvent() {
     'whatsapp_events',
   )
   const staleLock = new Date(Date.now() - 5 * 60 * 1000)
+  // Webhooks can overlap, so leave a sender's next message to the worker that
+  // is already handling them. This keeps a photo and its follow-up in order.
+  const busySenders = await collection.distinct('sender', {
+    status: 'processing',
+    lockedAt: { $gte: staleLock },
+  })
   return collection.findOneAndUpdate(
     {
       attempts: { $lt: 3 },
+      sender: { $nin: busySenders },
       $or: [
         { status: 'queued' },
         { status: 'processing', lockedAt: { $lt: staleLock } },

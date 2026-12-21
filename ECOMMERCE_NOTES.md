@@ -15,7 +15,7 @@
 - Legacy products (no inventory fields) stay purchasable and untracked until you enable "Track inventory".
 
 ## Configuration required
-New variables are in `.env.example`: `PAYSTACK_SECRET_KEY`, `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY`, `RESEND_API_KEY` + `EMAIL_FROM` (optional), `NEXT_PUBLIC_WHATSAPP_NUMBER` (or Admin → Settings). `AUTH_SECRET` must be ≥32 chars; `CRON_SECRET` is needed for the expiry cron (added to vercel.json, every 10 min).
+New variables are in `.env.example`: `PAYSTACK_SECRET_KEY`, `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY`, `RESEND_API_KEY` + `EMAIL_FROM` (optional), `NEXT_PUBLIC_WHATSAPP_NUMBER` (or Admin → Settings). `AUTH_SECRET` must be ≥32 chars; `CRON_SECRET` is needed for the expiry cron (in vercel.json, once a day: Vercel's Hobby plan rejects deployments with more frequent crons).
 Paystack dashboard: set webhook URL to `https://<your-site>/api/payments/webhook`.
 MongoDB: indexes are created automatically on first use. No transactions required: money/stock paths use single-document atomic updates and explicit states.
 

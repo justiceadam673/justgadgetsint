@@ -3,9 +3,12 @@ import { getDb } from '@/lib/db'
 import { ensurePublishingIndexes } from '@/lib/publishing-db'
 import type { WhatsAppQueuedMessage } from '@/lib/whatsapp-events'
 import { verifyWhatsAppSignature } from '@/lib/whatsapp'
+import { processWhatsAppQueue } from '@/lib/whatsapp-pipeline'
 import { MongoServerError } from 'mongodb'
+import { after } from 'next/server'
 
 export const runtime = 'nodejs'
+export const maxDuration = 60
 
 const maximumWebhookBytes = 1_000_000
 
@@ -163,6 +166,18 @@ export async function POST(request: Request) {
           }
         }
       }
+    }
+
+    if (queued > 0) {
+      // Reply to customers right away, after WhatsApp has its response. The
+      // daily cron only picks up messages that this run could not finish.
+      after(async () => {
+        try {
+          await processWhatsAppQueue(10)
+        } catch (error) {
+          console.error('WhatsApp queue processing after webhook failed:', error)
+        }
+      })
     }
 
     return Response.json({ accepted, queued, duplicates })
