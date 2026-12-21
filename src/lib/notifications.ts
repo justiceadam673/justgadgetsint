@@ -1,36 +1,10 @@
 import { ObjectId } from 'mongodb'
 import { col } from '@/lib/collections'
+import { sendEmail, type SendResult } from '@/lib/email'
 import { sendWhatsAppText } from '@/lib/whatsapp'
 import { getSiteUrl } from '@/lib/site-url'
 import { formatNaira } from '@/lib/catalog'
 import type { OrderDocument } from '@/types/order'
-
-export type SendResult = { sent: true } | { sent: false; skipped?: boolean; error?: string }
-
-/** Email via Resend's HTTP API. Returns sent:false (never throws) when unconfigured or failing. */
-export async function sendEmail(input: {
-  to: string
-  subject: string
-  text: string
-}): Promise<SendResult> {
-  const apiKey = process.env.RESEND_API_KEY
-  const from = process.env.EMAIL_FROM
-  if (!apiKey || !from) return { sent: false, skipped: true, error: 'Email provider not configured' }
-  try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [input.to], subject: input.subject, text: input.text }),
-      signal: AbortSignal.timeout(10_000),
-    })
-    if (!response.ok) {
-      return { sent: false, error: `Email provider returned ${response.status}` }
-    }
-    return { sent: true }
-  } catch (error) {
-    return { sent: false, error: error instanceof Error ? error.message : 'Email failed' }
-  }
-}
 
 export type OrderEvent =
   | 'ORDER_CREATED'

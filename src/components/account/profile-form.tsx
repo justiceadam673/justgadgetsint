@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { PasswordField } from '@/components/ui/password-field'
 
 export function ProfileForm({ name, phone, email }: { name: string; phone: string; email: string }) {
   const [f, setF] = useState({ name, phone })
@@ -32,8 +33,8 @@ export function ProfileForm({ name, phone, email }: { name: string; phone: strin
       </form>
       <form className="jg-form" onSubmit={changePassword}>
         <h3>Change password</h3>
-        <label>Current password<input type="password" required value={p.currentPassword} onChange={(e) => setP({ ...p, currentPassword: e.target.value })} autoComplete="current-password" /></label>
-        <label>New password<input type="password" required minLength={8} value={p.newPassword} onChange={(e) => setP({ ...p, newPassword: e.target.value })} autoComplete="new-password" /></label>
+        <PasswordField label="Current password" required value={p.currentPassword} onChange={(e) => setP({ ...p, currentPassword: e.target.value })} autoComplete="current-password" />
+        <PasswordField label="New password" required minLength={8} value={p.newPassword} onChange={(e) => setP({ ...p, newPassword: e.target.value })} autoComplete="new-password" />
         <button className="primary-button" type="submit">Change password</button>
         {m2 && <p role="status" className={m2.ok ? 'jg-ok' : 'jg-err'}>{m2.text}</p>}
       </form>

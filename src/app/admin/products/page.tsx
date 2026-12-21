@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
+import { PasswordField } from '@/components/ui/password-field'
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import type { ProductResponse, ProductStatus } from '@/lib/products'
 import { formatNaira } from '@/lib/catalog'
@@ -264,16 +265,13 @@ export default function AdminPage() {
         <form className="admin-panel login-panel" onSubmit={logIn}>
           <p className="section-kicker">Secure dashboard</p>
           <h1>Admin sign in</h1>
-          <label>
-            <span>Admin password</span>
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </label>
+          <PasswordField
+            label="Admin password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
           {loginError && <p className="admin-error" role="alert">{loginError}</p>}
           <button className="primary-button" disabled={busy}>
             {busy ? 'Signing in…' : 'Sign in'}
