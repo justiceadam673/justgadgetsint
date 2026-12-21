@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { PasswordField } from '@/components/ui/password-field'
 
 export default function AdminLoginPage() {
   const router = useRouter()
@@ -29,7 +30,7 @@ export default function AdminLoginPage() {
     <main className="admin-shell admin-login">
       <form className="admin-panel login-panel" onSubmit={submit}>
         <h1>Admin sign in</h1>
-        <label><span>Admin password</span><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
+        <PasswordField label="Admin password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
         <button className="primary-button" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         {error && <p className="admin-error" role="alert">{error}</p>}
         <p className="jg-muted">Staff accounts with the ADMIN role can also <Link href="/login?next=/admin">sign in here</Link>.</p>

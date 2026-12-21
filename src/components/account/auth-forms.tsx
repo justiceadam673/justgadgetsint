@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
+import { PasswordField } from '@/components/ui/password-field'
 
 type Mode = 'login' | 'register' | 'forgot' | 'reset'
 
@@ -47,18 +48,22 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
 
   const next = params.get('next') ? `?next=${encodeURIComponent(safeNext(params.get('next')))}` : ''
+  if (mode === 'reset' && !params.get('token')) {
+    return <p role="alert" className="jg-err">This reset link is incomplete. <Link href="/forgot-password">Request a new link</Link></p>
+  }
   return (
     <form className="jg-form" onSubmit={submit}>
       {mode === 'register' && <label>Full name<input required minLength={2} value={f.name} onChange={set('name')} autoComplete="name" /></label>}
       {mode !== 'reset' && <label>Email<input required type="email" value={f.email} onChange={set('email')} autoComplete="email" /></label>}
       {mode === 'register' && <label>Phone (optional)<input type="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" /></label>}
-      {mode !== 'forgot' && <label>{mode === 'reset' ? 'New password' : 'Password'}<input required type="password" minLength={mode === 'login' ? 1 : 8} value={f.password} onChange={set('password')} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}
+      {mode !== 'forgot' && <PasswordField label={mode === 'reset' ? 'New password' : 'Password'} required minLength={mode === 'login' ? 1 : 8} value={f.password} onChange={set('password')} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />}
       {mode !== 'login' && mode !== 'forgot' && <p className="jg-muted">At least 8 characters, with a letter and a number.</p>}
       <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Please wait…' : { login: 'Sign in', register: 'Create account', forgot: 'Send reset link', reset: 'Set new password' }[mode]}</button>
       {msg && <p role="status" className={msg.ok ? 'jg-ok' : 'jg-err'}>{msg.text}</p>}
       <p className="jg-muted">
         {mode === 'login' && <><Link href={`/register${next}`}>Create an account</Link> · <Link href="/forgot-password">Forgot password?</Link></>}
         {mode === 'register' && <>Already registered? <Link href={`/login${next}`}>Sign in</Link></>}
+        {mode === 'reset' && <><Link href="/forgot-password">Request a new link</Link> · </>}
         {(mode === 'forgot' || mode === 'reset') && <Link href="/login">Back to sign in</Link>}
       </p>
     </form>

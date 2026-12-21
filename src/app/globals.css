@@ -1513,3 +1513,12 @@ body {
     animation-iteration-count: 1 !important;
   }
 }
+
+.password-field { display: grid; gap: 6px; }
+.password-control { position: relative; }
+.password-control input { width: 100%; padding-right: 50px; }
+.password-control input::-ms-reveal { display: none; }
+.password-control button { position: absolute; top: 0; right: 2px; bottom: 0; width: 46px; display: grid; place-items: center; border: 0; border-radius: 12px; background: transparent; color: #65645f; cursor: pointer; }
+.password-control button:hover { color: var(--foreground); }
+.password-control button:focus-visible { outline: 2px solid var(--red); outline-offset: -4px; }
+.password-control svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

@@ -28,6 +28,7 @@ export async function POST(request: Request) {
       { _id: reset.userId },
       { $set: { passwordHash: await hashPassword(password), updatedAt: new Date() } },
     )
+    await resets.deleteMany({ userId: reset.userId }) // older links must stop working too
     await destroyAllSessions(reset.userId)
     return json({ message: 'Password updated. You can now sign in.' })
   } catch (error) {
