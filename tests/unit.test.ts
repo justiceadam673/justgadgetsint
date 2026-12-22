@@ -264,7 +264,7 @@ test('openai: falls back when a model is rejected, stops when credit is gone', a
     tried.length = 0
     globalThis.fetch = (async () => {
       tried.push('x')
-      return Response.json({ error: { code: 'insufficient_quota' } }, { status: 429 })
+      return Response.json({ error: { code: 'credit_balance_exhausted' } }, { status: 429 })
     }) as typeof fetch
     await assert.rejects(call(), (error: OpenAIError) => error.reason === 'no_credit')
     assert.equal(tried.length, 1)
