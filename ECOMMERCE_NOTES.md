@@ -27,6 +27,6 @@ Anything needing a live database or provider: registration/login, cart→checkou
 
 ## Known limits
 - WhatsApp replies are free-form text inside Meta's 24-hour window. Updates after the window need an approved template; until configured they fail and are recorded FAILED (never reported as sent).
-- Customer WhatsApp search is deterministic keyword search over the live catalogue; the website AI assistant is unchanged.
+- Customer WhatsApp search is deterministic keyword search over the live catalogue.
 - Refunds are recorded in admin after you issue them in Paystack (Paystack refund API is not called).
 - `/` and `/products` render per request; product pages cache 60s and are invalidated on publish/edit/stock change.
