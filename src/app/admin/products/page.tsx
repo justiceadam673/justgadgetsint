@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
+import { PhotoEditor } from '@/components/admin/photo-editor'
 import { PasswordField } from '@/components/ui/password-field'
 import { useRouter } from 'next/navigation'
 import { FormEvent, useCallback, useEffect, useState } from 'react'
@@ -60,6 +61,10 @@ function formFromProduct(product?: ProductResponse): ProductFormState {
   }
 }
 
+function photoList(images: string) {
+  return images.split(/\r?\n/).map((image) => image.trim()).filter(Boolean)
+}
+
 function statusLabel(status: ProductStatus) {
   return status.charAt(0).toUpperCase() + status.slice(1)
 }
@@ -101,6 +106,7 @@ export default function AdminPage() {
   const [creating, setCreating] = useState(false)
   const [form, setForm] = useState<ProductFormState>(formFromProduct())
   const [busy, setBusy] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
@@ -184,9 +190,9 @@ export default function AdminPage() {
       lowStockThreshold: form.lowStockThreshold.trim() ? Number(form.lowStockThreshold) : undefined,
       compareAtPrice: form.compareAtPrice.trim() ? Number(form.compareAtPrice) : null,
       discountPrice: form.discountPrice.trim() ? Number(form.discountPrice) : null,
-      images: form.images.split(/\r?\n/).map((image) => image.trim()).filter(Boolean),
+      images: photoList(form.images),
       tags: form.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
-      image: form.images.split(/\r?\n/).map((image) => image.trim()).find(Boolean) || '',
+      image: photoList(form.images)[0] || '',
       ...(creating ? { status: 'draft', source: 'manual' } : {}),
     }
     try {
@@ -383,39 +389,12 @@ export default function AdminPage() {
                   </label>
                 ))}
               </div>
-              <label className="admin-form-wide">
-                <span>Upload images (JPG, PNG or WebP, up to 5 MB each)</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  multiple
-                  onChange={async (event) => {
-                    const files = Array.from(event.target.files || [])
-                    event.target.value = ''
-                    setError('')
-                    for (const file of files) {
-                      const data = new FormData()
-                      data.set('file', file)
-                      try {
-                        const result = (await responseJson(await fetch('/api/admin/uploads', { method: 'POST', body: data }))) as { url: string }
-                        setForm((current) => ({ ...current, images: [current.images.trim(), result.url].filter(Boolean).join('\n') }))
-                      } catch (cause) {
-                        setError(cause instanceof Error ? cause.message : 'Image upload failed')
-                      }
-                    }
-                  }}
-                />
-              </label>
-              <label className="admin-form-wide">
-                <span>Image URLs (one per line)</span>
-                <textarea
-                  rows={3}
-                  value={form.images}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, images: event.target.value }))
-                  }
-                />
-              </label>
+              <PhotoEditor
+                photos={photoList(form.images)}
+                onChange={(update) => setForm((current) => ({ ...current, images: update(photoList(current.images)).join('\n') }))}
+                onBusy={setUploading}
+                onError={setError}
+              />
               <label className="admin-form-wide">
                 <span>Tags (comma separated)</span>
                 <input
@@ -426,8 +405,8 @@ export default function AdminPage() {
                 />
               </label>
             </div>
-            <button className="primary-button" disabled={busy}>
-              {busy ? 'Saving…' : 'Save product'}
+            <button className="primary-button" disabled={busy || uploading}>
+              {uploading ? 'Uploading photos…' : busy ? 'Saving…' : 'Save product'}
             </button>
           </form>
         )}
@@ -456,7 +435,7 @@ export default function AdminPage() {
                     {product.source === 'whatsapp' ? 'WhatsApp' : 'Manual'}
                   </span>
                 </div>
-                <p>{product.category || 'No category'} · {product.price === null ? 'No price' : formatNaira(product.price)}{product.isOnSale && product.discountPrice ? ` → sale ${formatNaira(product.discountPrice)}` : ''}{product.isFeatured ? ' · ★ Featured' : ''}{product.trackInventory ? ` · Stock: ${product.stockQuantity ?? 0}` : ''}</p>
+                <p>{product.category || 'No category'} · {product.price === null ? 'No price' : formatNaira(product.price)}{product.isOnSale && product.discountPrice ? ` → sale ${formatNaira(product.discountPrice)}` : ''}{product.isFeatured ? ' · ★ Featured' : ''}{product.trackInventory ? ` · Stock: ${product.stockQuantity ?? 0}` : ''}{` · ${product.images.length} ${product.images.length === 1 ? 'photo' : 'photos'}`}</p>
                 {product.description && <p className="admin-description">{product.description}</p>}
                 {product.whatsappSender && (
                   <p className="admin-sender">Sender: {product.whatsappSender}</p>

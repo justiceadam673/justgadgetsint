@@ -11,6 +11,7 @@ import { hashPassword, verifyPassword } from '../src/lib/password'
 import { allowedTransitions, canTransition, generateOrderNumber, storeTransitions } from '../src/lib/order-rules'
 import { isDataDeletionRequest, parseIntent, searchTerms } from '../src/lib/whatsapp-intents'
 import { readPriceFromText, readProductFromText } from '../src/lib/product-text'
+import { isSeparateListing, readPhotosCommand } from '../src/lib/product-photos'
 import { verifyPaystackSignature } from '../src/lib/paystack'
 import {
   checkoutSchema,
@@ -443,4 +444,20 @@ test('product text: chat messages do not become products, and edits keep other d
   const existing = { name: 'iPhone 13', price: 350_000, category: 'Phone', colour: 'black' }
   const edited = readProductFromText({ message: 'Price: ₦340,000', hasImages: true, existingProduct: existing })
   assert.deepEqual([edited.name, edited.price, edited.category, edited.colour], ['iPhone 13', 340_000, 'Phone', 'black'])
+})
+
+test('product photos: the PHOTOS command is told apart from ordinary captions', () => {
+  assert.equal(readPhotosCommand('PHOTOS Dell Latitude 5510'), 'Dell Latitude 5510')
+  assert.equal(readPhotosCommand('photos: Dell Latitude 5510'), 'Dell Latitude 5510')
+  assert.equal(readPhotosCommand('Add photos to Dell Latitude 5510'), 'Dell Latitude 5510')
+  for (const text of ['Photos of the back', 'photo of the charger', 'photos', 'Photos are coming', 'iPhone 13, 350k', 'Name: iPhone 13\nPrice: 350k']) {
+    assert.equal(readPhotosCommand(text), '', text)
+  }
+})
+
+test('product photos: only a complete, different caption starts another product', () => {
+  assert.equal(isSeparateListing({ name: 'Samsung S21', price: 250_000 }, { name: 'iPhone 13' }), true)
+  assert.equal(isSeparateListing({ name: 'iPhone 13.', price: 340_000 }, { name: 'iPhone 13' }), false)
+  assert.equal(isSeparateListing({ name: 'Back view', price: null }, { name: 'iPhone 13' }), false)
+  assert.equal(isSeparateListing({ name: 'iPhone 13', price: 350_000 }, { name: '' }), false)
 })

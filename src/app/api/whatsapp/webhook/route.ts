@@ -149,6 +149,8 @@ export async function POST(request: Request) {
             continue
           }
 
+          const receivedAt = new Date()
+          const sentSeconds = Number(message.timestamp)
           const queuedMessage: WhatsAppQueuedMessage = {
             _id: message.id,
             sender: message.from,
@@ -157,7 +159,8 @@ export async function POST(request: Request) {
             ...(mediaId ? { mediaId } : {}),
             status: 'queued',
             attempts: 0,
-            receivedAt: new Date(),
+            receivedAt,
+            sentAt: sentSeconds > 0 ? new Date(sentSeconds * 1000) : receivedAt,
           }
 
           try {
