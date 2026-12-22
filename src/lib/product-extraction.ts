@@ -1,5 +1,12 @@
 import { AIError, aiJson } from '@/lib/ai'
-import { readPriceFromText, readProductFromText } from '@/lib/product-text'
+import {
+  addPriceOptions,
+  readPriceFromText,
+  readPriceOptions,
+  readProductFromText,
+  readStockFromText,
+  type PriceOption,
+} from '@/lib/product-text'
 
 export interface ExtractedProductDetails {
   name: string
@@ -13,6 +20,10 @@ export interface ExtractedProductDetails {
   storage: string
   battery: string
   colour: string
+  /** Units in stock, when the message says so. */
+  stock?: number
+  /** Set when the message gives a price for each storage size. */
+  priceOptions?: PriceOption[]
 }
 
 function cleanText(value: unknown, maximumLength: number) {
@@ -119,12 +130,14 @@ export async function extractProductDetails({
         .filter(Boolean)
         .slice(0, 20)
     : []
-  const explicitPrice = readPriceFromText(message)
+  const priceOptions = readPriceOptions(message)
+  const explicitPrice = priceOptions[0]?.price ?? readPriceFromText(message)
+  const stock = readStockFromText(message)
   const price = explicitPrice !== null || hasExplicitPrice(message)
     ? explicitPrice
     : existingProduct?.price ?? null
 
-  return {
+  const details: ExtractedProductDetails = {
     name: cleanText(result.name, 160) || cleanText(existingProduct?.name, 160),
     description:
       cleanText(result.description, 3000) ||
@@ -145,5 +158,7 @@ export async function extractProductDetails({
       cleanText(result.battery, 80) || cleanText(existingProduct?.battery, 80),
     colour:
       cleanText(result.colour, 80) || cleanText(existingProduct?.colour, 80),
+    ...(stock === null ? {} : { stock }),
   }
+  return addPriceOptions(details, message)
 }

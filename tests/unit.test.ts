@@ -10,7 +10,8 @@ import {
 import { hashPassword, verifyPassword } from '../src/lib/password'
 import { allowedTransitions, canTransition, generateOrderNumber, storeTransitions } from '../src/lib/order-rules'
 import { isDataDeletionRequest, parseIntent, searchTerms } from '../src/lib/whatsapp-intents'
-import { readPriceFromText, readProductFromText } from '../src/lib/product-text'
+import { readPriceFromText, readPriceOptions, readProductFromText, readStockFromText } from '../src/lib/product-text'
+import { isSeparateListing, readPhotosCommand } from '../src/lib/product-photos'
 import { verifyPaystackSignature } from '../src/lib/paystack'
 import {
   checkoutSchema,
@@ -443,4 +444,52 @@ test('product text: chat messages do not become products, and edits keep other d
   const existing = { name: 'iPhone 13', price: 350_000, category: 'Phone', colour: 'black' }
   const edited = readProductFromText({ message: 'Price: ₦340,000', hasImages: true, existingProduct: existing })
   assert.deepEqual([edited.name, edited.price, edited.category, edited.colour], ['iPhone 13', 340_000, 'Phone', 'black'])
+})
+
+test('product photos: the PHOTOS command is told apart from ordinary captions', () => {
+  assert.equal(readPhotosCommand('PHOTOS Dell Latitude 5510'), 'Dell Latitude 5510')
+  assert.equal(readPhotosCommand('photos: Dell Latitude 5510'), 'Dell Latitude 5510')
+  assert.equal(readPhotosCommand('Add photos to Dell Latitude 5510'), 'Dell Latitude 5510')
+  for (const text of ['Photos of the back', 'photo of the charger', 'photos', 'Photos are coming', 'iPhone 13, 350k', 'Name: iPhone 13\nPrice: 350k']) {
+    assert.equal(readPhotosCommand(text), '', text)
+  }
+})
+
+test('product photos: only a complete, different caption starts another product', () => {
+  assert.equal(isSeparateListing({ name: 'Samsung S21', price: 250_000 }, { name: 'iPhone 13' }), true)
+  assert.equal(isSeparateListing({ name: 'iPhone 13.', price: 340_000 }, { name: 'iPhone 13' }), false)
+  assert.equal(isSeparateListing({ name: 'Back view', price: null }, { name: 'iPhone 13' }), false)
+  assert.equal(isSeparateListing({ name: 'iPhone 13', price: 350_000 }, { name: '' }), false)
+})
+
+test('product text: a forwarded caption with two prices and a stock count', () => {
+  const details = readProductFromText({
+    hasImages: true,
+    message: 'HP Notebook 250 G7\n\nIntel Celeron/Amd Antlon Silver\n500gb HDD/128GB SSD\n 4GB RAM\n15 inches\nPRICE 500GB -  140k\nPRICE 128GB -155k\n20 pieces available',
+  })
+  assert.equal(details.name, 'HP Notebook 250 G7')
+  assert.equal(details.category, 'Laptop')
+  assert.equal(details.price, 140_000)
+  assert.equal(details.storage, '500GB HDD')
+  assert.equal(details.stock, 20)
+  assert.equal(
+    details.description,
+    'Intel Celeron/Amd Antlon Silver\n500gb HDD/128GB SSD\n4GB RAM\n15 inches\n\nPrices:\n500GB HDD: ₦140,000\n128GB SSD: ₦155,000',
+  )
+  const again = readProductFromText({
+    hasImages: true, existingProduct: details, message: 'PRICE 500GB - 145k\nPRICE 128GB - 160k',
+  })
+  assert.equal(again.price, 145_000)
+  assert.equal(again.description.match(/Prices:/g)?.length, 1)
+  assert.match(again.description, /128GB: ₦160,000$/)
+  const single = readProductFromText({ hasImages: true, existingProduct: details, message: 'Price: ₦150,000' })
+  assert.equal(single.price, 150_000)
+  assert.doesNotMatch(single.description, /Prices:/)
+})
+
+test('product text: sizes, years and single prices are not mistaken for options', () => {
+  assert.deepEqual(readPriceOptions('iPhone 13 128GB\n128GB 2022\n8GB RAM'), [])
+  assert.deepEqual(readPriceOptions('256GB: ₦400,000'), [{ storage: '256GB', price: 400_000 }])
+  assert.equal(readStockFromText('iPhone 13 128GB, 350k'), null)
+  assert.equal(readStockFromText('5 in stock'), 5)
 })

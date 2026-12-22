@@ -36,6 +36,7 @@ export function ProductCard({ product }: { product: ProductResponse }) {
         ) : (
           <span className="image-placeholder">No image</span>
         )}
+        {product.images.length > 1 && <span className="photo-count">{product.images.length} photos</span>}
       </Link>
       <div className="product-info">
         <div>

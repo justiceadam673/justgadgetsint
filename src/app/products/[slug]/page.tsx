@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ObjectId } from 'mongodb'
@@ -7,6 +6,7 @@ import { SiteHeader } from '@/components/layout/site-header'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { ProductCard } from '@/components/products/product-card'
 import { ProductActions } from '@/components/products/product-actions'
+import { ProductGallery } from '@/components/products/product-gallery'
 import { ReviewForm } from '@/components/products/review-form'
 import { formatNaira } from '@/lib/catalog'
 import { getProductBySlug, getRelatedProducts } from '@/lib/catalog-queries'
@@ -87,13 +87,7 @@ export default async function ProductDetailsPage({ params }: RouteProps) {
       <article className="product-detail">
         <Link className="detail-back" href="/products">← Back to products</Link>
         <div className="detail-layout">
-          <div className="detail-gallery">
-            {images.length ? images.map((image, index) => (
-              <div className="detail-image" key={`${image}-${index}`} style={index === 0 ? { viewTransitionName: 'product-photo' } : undefined}>
-                <Image src={image} alt={`${product.name}${index ? `, image ${index + 1}` : ''}`} fill sizes="(max-width: 800px) 100vw, 55vw" unoptimized priority={index === 0} />
-              </div>
-            )) : <div className="detail-image image-placeholder">JUSTGadget</div>}
-          </div>
+          <ProductGallery images={images} name={product.name} />
           <div className="detail-copy">
             <p className="section-kicker">{product.category}</p>
             <h1>{product.name}</h1>

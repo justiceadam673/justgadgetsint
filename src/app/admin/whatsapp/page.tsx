@@ -132,8 +132,12 @@ export default function WhatsAppSettingsPage() {
                   <code> CRON_SECRET</code>.
                 </li>
                 <li>
-                  Send a product image with a caption. Review it in this
-                  dashboard before publishing.
+                  Send up to 10 photos of one product together, with the caption
+                  on one of them. Review it in this dashboard before publishing.
+                </li>
+                <li>
+                  To add photos to a product already in the store, send
+                  <code> PHOTOS</code> and its name, then the photos.
                 </li>
               </ol>
               <p>

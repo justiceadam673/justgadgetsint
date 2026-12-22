@@ -58,6 +58,12 @@ Meta's signature is verified using `WHATSAPP_APP_SECRET`. Incoming messages
 are durably queued in MongoDB. The webhook answers Meta first, then processes
 the queue right after the response is sent.
 
+Photos sent together become one product with up to 10 photos. WhatsApp delivers
+an album as separate messages, so the worker locks the sender
+(`whatsapp_locks`) and waits until no photo has arrived for 4 seconds before
+it handles them as a group. Videos are only read for their caption. `PHOTOS <product name>` adds photos to a product
+that is already saved, and `DONE` ends that.
+
 On Vercel, `vercel.json` also calls `GET /api/whatsapp/process` once a day to
 pick up messages that a webhook run could not finish. Keep every schedule in
 `vercel.json` to once a day at most: on the Hobby plan Vercel rejects the whole

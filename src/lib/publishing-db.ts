@@ -31,6 +31,7 @@ export async function ensurePublishingIndexes() {
           status: 1,
           receivedAt: 1,
         }),
+        db.collection('whatsapp_events').createIndex({ sender: 1, status: 1 }),
         db.collection('whatsapp_sessions').createIndex({ updatedAt: -1 }),
       ])
     })()

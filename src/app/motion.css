@@ -144,7 +144,6 @@ body > .route-view, .account-main > .route-view { display: block; }
     .big-links { overflow: clip; }
     .big-links li { animation: from-left linear both; animation-timeline: view(); animation-range: entry 0% entry 260%; }
     .big-links li:nth-child(even) { animation-name: from-right; }
-    .detail-image + .detail-image { animation: open-up linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
 
     /* Only held in place when the window is tall enough to show the whole product at once. */
     @media (min-height: 640px) {
