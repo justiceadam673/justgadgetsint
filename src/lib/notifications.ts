@@ -9,28 +9,28 @@ import type { OrderDocument } from '@/types/order'
 export type OrderEvent =
   | 'ORDER_CREATED'
   | 'PAYMENT_CONFIRMED'
-  | 'PROCESSING'
   | 'SHIPPED'
   | 'DELIVERED'
   | 'CANCELLED'
   | 'REFUNDED'
 
 function orderMessage(order: OrderDocument, event: OrderEvent) {
-  const link = getSiteUrl() ? `${getSiteUrl()}/account/orders/${order._id.toHexString()}` : ''
+  const site = getSiteUrl()
+  const link = order.userId ? `${site}/account/orders/${order._id.toHexString()}`
+    : order.receiptToken ? `${site}/received/${order.receiptToken}`
+    : '' // buyers without an account have nothing to open until the order ships
   const head = `JUSTGadget order ${order.orderNumber}`
   const total = formatNaira(order.total)
-  const tail = link ? `\nTrack it: ${link}` : ''
+  const tail = link ? `\nSee your order: ${link}` : ''
   switch (event) {
     case 'ORDER_CREATED':
       return { subject: `${head} received`, text: `Hi ${order.customer.name}, we received your order (${total}). It is awaiting payment.${tail}` }
     case 'PAYMENT_CONFIRMED':
       return { subject: `Payment confirmed for ${head}`, text: `Hi ${order.customer.name}, we confirmed your payment of ${total}. We are preparing your order.${tail}` }
-    case 'PROCESSING':
-      return { subject: `${head} is being processed`, text: `Hi ${order.customer.name}, your order is now being processed.${tail}` }
     case 'SHIPPED':
-      return { subject: `${head} is on its way`, text: `Hi ${order.customer.name}, your order has been dispatched.${tail}` }
+      return { subject: `${head} has been shipped`, text: `Hi ${order.customer.name}, we have shipped your order. When it reaches you, please confirm that you received it.${link ? `\nConfirm here: ${link}` : ''}` }
     case 'DELIVERED':
-      return { subject: `${head} delivered`, text: `Hi ${order.customer.name}, your order was marked delivered. Thank you for shopping with JUSTGadget.${tail}` }
+      return { subject: `${head}: receipt confirmed`, text: `Hi ${order.customer.name}, thank you for confirming that you received your order, and for shopping with JUSTGadget.${tail}` }
     case 'CANCELLED':
       return { subject: `${head} cancelled`, text: `Hi ${order.customer.name}, your order has been cancelled. Contact us if this is unexpected.${tail}` }
     case 'REFUNDED':

@@ -8,7 +8,7 @@ import {
   toKobo,
 } from '../src/lib/pricing'
 import { hashPassword, verifyPassword } from '../src/lib/password'
-import { allowedTransitions, canTransition, generateOrderNumber } from '../src/lib/order-rules'
+import { allowedTransitions, canTransition, generateOrderNumber, storeTransitions } from '../src/lib/order-rules'
 import { parseIntent, searchTerms } from '../src/lib/whatsapp-intents'
 import { verifyPaystackSignature } from '../src/lib/paystack'
 import {
@@ -69,7 +69,11 @@ test('passwords are hashed with scrypt and verify correctly', async () => {
 test('order status machine: PAID unreachable except by payment; terminal states are final', () => {
   assert.equal(canTransition('PENDING', 'PAID'), false)
   assert.equal(canTransition('AWAITING_PAYMENT', 'PAID'), false)
-  assert.equal(canTransition('PAID', 'PROCESSING'), true)
+  assert.equal(canTransition('PAID', 'SHIPPED'), true)
+  assert.equal(canTransition('PAID', 'DELIVERED'), false) // the buyer cannot confirm before it ships
+  assert.equal(canTransition('SHIPPED', 'DELIVERED'), true)
+  assert.deepEqual(storeTransitions('PAID'), ['SHIPPED', 'CANCELLED', 'REFUNDED'])
+  assert.deepEqual(storeTransitions('SHIPPED'), ['REFUNDED']) // receipt is the buyer's to confirm
   assert.equal(canTransition('SHIPPED', 'CANCELLED'), false)
   assert.equal(canTransition('DELIVERED', 'REFUNDED'), true)
   assert.deepEqual(allowedTransitions.CANCELLED, [])

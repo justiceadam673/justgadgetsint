@@ -28,6 +28,7 @@ export async function ensureCommerceIndexes() {
         db.collection('orders').createIndex({ status: 1, createdAt: -1 }),
         db.collection('orders').createIndex({ paymentStatus: 1, createdAt: -1 }),
         db.collection('orders').createIndex({ paymentReference: 1 }, { sparse: true }),
+        db.collection('orders').createIndex({ receiptToken: 1 }, { sparse: true }),
         db.collection('orders').createIndex({ stockState: 1, reservationExpiresAt: 1 }),
         db.collection('payments').createIndex({ reference: 1 }, { unique: true }),
         db.collection('payments').createIndex({ orderId: 1 }),

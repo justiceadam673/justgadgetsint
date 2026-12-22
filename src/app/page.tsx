@@ -84,7 +84,7 @@ export default async function Page() {
         <div className="jg-why-grid">
           <div><h3>Tested before sale</h3><p>Every device goes through a checklist, and the grade and battery health are stated up front.</p></div>
           <div><h3>Secure payments</h3><p>Card and bank payments are processed by Paystack. We never see or store your card details.</p></div>
-          <div><h3>Track every order</h3><p>Create an account to follow your order from payment to delivery.</p></div>
+          <div><h3>Confirmed on both sides</h3><p>We tell you when your order ships, and you confirm when it reaches you.</p></div>
           <div><h3>Real support</h3><p>Talk to a person on WhatsApp, before and after you buy.</p></div>
         </div>
       </section>

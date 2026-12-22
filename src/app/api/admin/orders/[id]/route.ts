@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ApiError, errorResponse, json, readJson } from '@/lib/api'
 import { requireAdmin } from '@/lib/auth'
 import { col } from '@/lib/collections'
-import { addInternalNote, transitionOrder } from '@/lib/orders'
+import { addInternalNote, orderConfirmations, transitionOrder } from '@/lib/orders'
 import { confirmPayment } from '@/lib/payments'
 import { isPaystackConfigured } from '@/lib/paystack'
 import { orderStatuses, type OrderDocument, type PaymentDocument } from '@/types/order'
@@ -28,6 +28,8 @@ function adminView(order: OrderDocument, payments: PaymentDocument[]) {
     status: order.status,
     stockState: order.stockState,
     delivery: order.delivery,
+    ...orderConfirmations(order),
+    receiptToken: order.receiptToken ?? null,
     internalNotes: order.internalNotes.map((n) => ({ ...n, at: n.at.toISOString() })),
     statusHistory: order.statusHistory.map((h) => ({ ...h, at: h.at.toISOString() })),
     payments: payments.map((p) => ({
@@ -81,6 +83,9 @@ export async function PATCH(request: Request, ctx: Ctx) {
     } else if (input.action === 'status') {
       if (input.status === 'PAID' || input.status === 'AWAITING_PAYMENT' || input.status === 'PENDING') {
         throw new ApiError(400, 'Payment states are set by verified Paystack payments, not manually')
+      }
+      if (input.status === 'DELIVERED') {
+        throw new ApiError(400, 'Only the buyer can confirm that an order was received')
       }
       await transitionOrder(order._id, input.status, actor, input.note)
     } else {

@@ -41,8 +41,8 @@ export function PaymentResult() {
   if (state.kind === 'paid') return (
     <div className="jg-stack" role="status">
       <p className="jg-ok">✅ Payment confirmed{state.orderNumber ? ` for order ${state.orderNumber}` : ''}. Thank you!</p>
-      <p>We have started preparing your order. A confirmation has been sent where notifications are available.</p>
-      <p><Link className="primary-button" href="/account/orders">Track my order</Link> <Link className="text-button" href="/products">Continue shopping</Link></p>
+      <p>We have started preparing your order. We will let you know when it ships, and ask you to confirm once you receive it.</p>
+      <p><Link className="primary-button" href="/account/orders">View my order</Link> <Link className="text-button" href="/products">Continue shopping</Link></p>
     </div>
   )
   if (state.kind === 'pending') return (

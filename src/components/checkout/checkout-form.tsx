@@ -85,7 +85,7 @@ export function CheckoutForm() {
   return (
     <form className="jg-cart" onSubmit={submit}>
       <div className="jg-form ui-card">
-        {!user && <p className="jg-muted">Have an account? <Link href="/login?next=/checkout">Sign in</Link> to track this order. Or continue as a guest.</p>}
+        {!user && <p className="jg-muted">Have an account? <Link href="/login?next=/checkout">Sign in</Link> to keep this order in your account. Or continue as a guest.</p>}
         {addresses.length > 0 && (
           <label>Saved addresses
             <select onChange={(e) => { const a = addresses.find((x) => x.id === e.target.value); if (a) applyAddress(a) }} defaultValue="">
