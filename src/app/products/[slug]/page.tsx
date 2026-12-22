@@ -89,7 +89,7 @@ export default async function ProductDetailsPage({ params }: RouteProps) {
         <div className="detail-layout">
           <div className="detail-gallery">
             {images.length ? images.map((image, index) => (
-              <div className="detail-image" key={`${image}-${index}`}>
+              <div className="detail-image" key={`${image}-${index}`} style={index === 0 ? { viewTransitionName: 'product-photo' } : undefined}>
                 <Image src={image} alt={`${product.name}${index ? `, image ${index + 1}` : ''}`} fill sizes="(max-width: 800px) 100vw, 55vw" unoptimized priority={index === 0} />
               </div>
             )) : <div className="detail-image image-placeholder">JUSTGadget</div>}

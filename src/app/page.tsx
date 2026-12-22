@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { HomeHero } from '@/components/layout/home-hero'
+import { Showcase } from '@/components/layout/showcase'
 import { SiteHeader } from '@/components/layout/site-header'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { NewsletterForm } from '@/components/layout/newsletter-form'
@@ -75,6 +76,7 @@ export default async function Page() {
       )}
 
       <Section id="featured" kicker="Hand-picked" title="Featured devices" href="/products" products={featured} empty />
+      <Showcase />
       <Section kicker="Just in" title="New arrivals" href="/products?sort=newest" products={newest} />
       <Section kicker="Customer favourites" title="Best sellers" href="/products?sort=popular" products={best} />
       <Section id="deals" kicker="Limited offers" title="Special deals" href="/deals" products={deals} />
