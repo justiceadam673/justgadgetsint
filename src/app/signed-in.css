@@ -145,15 +145,6 @@
 .order-row-main strong { overflow-wrap: anywhere; line-height: 1.35; }
 .order-row-main small { color: var(--muted); font-size: 13px; }
 .order-row-total { text-align: right; white-space: nowrap; }
-.order-steps { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; padding: 0; }
-.order-steps li { position: relative; display: grid; justify-items: center; gap: 8px; color: #85827a; font-size: 12.5px; font-weight: 600; }
-.order-steps li + li::before { content: ''; position: absolute; top: 11px; right: 50%; width: 100%; height: 2px; background: #e4e1d8; }
-.order-dot { position: relative; z-index: 1; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; border: 2px solid #e4e1d8; background: #fff; color: #fff; }
-.order-dot .ui-icon { width: 14px; height: 14px; stroke-width: 2.6; }
-.order-steps .done { color: var(--ink); }
-.order-steps .done .order-dot { border-color: var(--red); background: var(--red); }
-.order-steps li.done::before { background: var(--red); }
-.order-steps [aria-current] { font-weight: 800; }
 .order-pay { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; padding: 18px 20px; border-radius: 16px; background: #fdf4e0; }
 .order-pay p { color: #6b4a0c; }
 .order-pay p strong { display: block; color: var(--ink); }
@@ -170,13 +161,6 @@
 .ui-totals .ui-total { padding-top: 6px; font-size: 19px; }
 .ui-totals .ui-total dt { color: var(--ink); font-weight: 750; }
 .ui-totals .ui-total dd { font-weight: 800; }
-.order-history { list-style: none; margin: 0; padding: 0; }
-.order-history li { position: relative; display: grid; gap: 2px; padding: 0 0 16px 22px; border-left: 2px solid #e4e1d8; margin-left: 5px; }
-.order-history li:last-child { padding-bottom: 0; border-left-color: transparent; }
-.order-history li::before { content: ''; position: absolute; top: 5px; left: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
-.order-history strong { font-size: 14px; line-height: 1.4; }
-.order-history strong::first-letter { text-transform: uppercase; }
-.order-history small { color: var(--muted); }
 
 /* Addresses and compact product cards */
 .address-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
@@ -315,7 +299,6 @@
   .order-row-main { grid-column: 2 / -1; }
   .order-row .jg-badge { grid-column: 2; justify-self: start; }
   .order-row > .ui-icon { display: none; }
-  .order-steps li { font-size: 11px; }
   .order-pay .ui-btn, .order-pay > div { width: 100%; }
   .compact-products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .compact-products .product-image { height: 150px; margin: 6px; }
