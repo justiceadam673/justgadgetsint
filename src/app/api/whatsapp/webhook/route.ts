@@ -43,6 +43,7 @@ export async function GET(request: Request) {
     return new Response('Forbidden', { status: 403 })
   }
 
+  console.info('WhatsApp webhook address verified by Meta')
   return new Response(challenge, {
     status: 200,
     headers: { 'Content-Type': 'text/plain' },
@@ -75,6 +76,11 @@ export async function POST(request: Request) {
 
   const signature = request.headers.get('x-hub-signature-256') || ''
   if (!verifyWhatsAppSignature(rawBody, signature)) {
+    console.warn(
+      signature
+        ? 'WhatsApp webhook rejected: the signature does not match WHATSAPP_APP_SECRET'
+        : 'WhatsApp webhook rejected: the request has no signature',
+    )
     return Response.json({ error: 'Invalid webhook signature' }, { status: 401 })
   }
 
@@ -180,6 +186,9 @@ export async function POST(request: Request) {
       })
     }
 
+    console.info(
+      `WhatsApp webhook accepted: ${accepted} messages, ${queued} queued, ${duplicates} duplicates`,
+    )
     return Response.json({ accepted, queued, duplicates })
   } catch (error) {
     console.error('Failed to queue WhatsApp webhook messages:', error)
