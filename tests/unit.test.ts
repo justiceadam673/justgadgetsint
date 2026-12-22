@@ -17,7 +17,23 @@ import {
   passwordSchema,
   registerSchema,
 } from '../src/lib/validation'
-import { parseProductInput } from '../src/lib/products'
+import { ObjectId } from 'mongodb'
+import {
+  parseProductInput,
+  toProductResponse,
+  type ProductDocument,
+  type ProductResponse,
+} from '../src/lib/products'
+import {
+  buildSystemPrompt,
+  parseChatRequest,
+  pickDetailedProducts,
+  readReply,
+  type AssistantContext,
+} from '../src/lib/assistant'
+import { openAIJson, type OpenAIError } from '../src/lib/openai'
+import { defaultSettings } from '../src/lib/settings'
+import type { OrderDocument } from '../src/types/order'
 import { orderStatuses } from '../src/types/order'
 
 test('effective price uses discount only when sale is on and lower', () => {
@@ -163,4 +179,100 @@ test('product parsing: legacy products pass; new inventory/sale fields validated
   assert.ok('error' in bad({ availability: 'maybe' }))
   assert.ok('error' in bad({ isFeatured: 'yes' }))
   assert.ok('error' in bad({ specifications: { a: 5 } }))
+})
+
+const listed = (over: Partial<ProductDocument>) =>
+  toProductResponse({
+    _id: new ObjectId(), name: 'iPhone 13', slug: 'iphone-13', description: '', price: 500_000,
+    category: 'Phones', brand: 'Apple', tags: [], storage: '128GB', colour: 'Blue',
+    createdAt: new Date(), updatedAt: new Date(), ...over,
+  } as ProductDocument)
+
+const promptFor = (products: ProductResponse[], over: Partial<AssistantContext> = {}) =>
+  buildSystemPrompt({
+    products, detailed: products, settings: defaultSettings, supportWhatsApp: '', paymentsReady: true,
+    shopper: null, today: '2026-12-22', ...over,
+  })
+
+test('assistant: a long earlier reply does not end the chat', () => {
+  const parsed = parseChatRequest({
+    message: 'and the battery?', conversationId: 'c1',
+    history: [{ role: 'assistant', content: 'x'.repeat(4000) }],
+  })
+  assert.ok(!('error' in parsed))
+  assert.equal(parsed.history[0].content.length, 2500)
+  assert.ok('error' in parseChatRequest({ message: ' ', conversationId: 'c1' }))
+  assert.ok('error' in parseChatRequest({ message: 'hi', conversationId: 'c1', history: [{ role: 'system', content: 'x' }] }))
+})
+
+test('assistant: quotes the sale price and real stock', () => {
+  const prompt = promptFor([
+    listed({ isOnSale: true, discountPrice: 450_000, trackInventory: true, stockQuantity: 2 }),
+  ])
+  assert.match(prompt, /"priceNaira":450000,"regularPriceNaira":500000,"stock":"in stock, 2 left"/)
+})
+
+test('assistant: order facts leave out contact details and internal notes', () => {
+  const order = {
+    orderNumber: 'JG-1', createdAt: new Date(), status: 'SHIPPED', paymentStatus: 'PAID',
+    items: [{ quantity: 1, name: 'iPhone 13' }], deliveryFee: 0, total: 500_000,
+    statusHistory: [{ status: 'SHIPPED', at: new Date(), by: 'admin', note: 'secret-note' }],
+    delivery: { address: 'secret-street', phone: 'secret-phone' },
+    customer: { email: 'secret-email' }, internalNotes: [{ note: 'secret-note' }], accessToken: 'secret-token',
+  } as unknown as OrderDocument
+  const prompt = promptFor([], { shopper: { firstName: 'Ada', orders: [order] } })
+  assert.match(prompt, /JG-1/)
+  assert.doesNotMatch(prompt, /secret-/)
+})
+
+test('assistant: a large catalogue sends full details only for related products', () => {
+  const many = Array.from({ length: 60 }, (_, i) =>
+    listed({ name: `Speaker ${i + 100}`, slug: `s${i}`, brand: 'JBL', category: 'Audio' }))
+  const phone = listed({})
+  assert.deepEqual(pickDetailedProducts([...many, phone], 'is the iphone 13 good?').map((p) => p.slug), ['iphone-13'])
+  assert.equal(pickDetailedProducts([phone], 'hello').length, 1)
+})
+
+test('assistant: only real products become cards, listed ones are never "missing"', () => {
+  const result = readReply(
+    { reply: ' Hi ', productSlugs: ['iphone-13', 'made-up'], missingProducts: ['iPhone 13 128GB', 'Pixel 10'] },
+    [listed({})],
+  )
+  assert.deepEqual(result?.products.map((p) => p.slug), ['iphone-13'])
+  assert.deepEqual(result?.missingProducts, ['Pixel 10'])
+  assert.equal(readReply({ reply: '' }, []), null)
+})
+
+test('openai: falls back when a model is rejected, stops when credit is gone', async () => {
+  const realFetch = globalThis.fetch
+  const saved = { key: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL }
+  process.env.OPENAI_API_KEY = 'test'
+  process.env.OPENAI_MODEL = 'retired-model'
+  const call = () => openAIJson({ messages: [], schemaName: 's', schema: {}, maxTokens: 10, timeoutMs: 1000 })
+  const tried: string[] = []
+  try {
+    globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
+      const { model } = JSON.parse(String(init.body))
+      tried.push(model)
+      return model === 'retired-model'
+        ? Response.json({ error: { code: 'model_not_found' } }, { status: 404 })
+        : Response.json({ choices: [{ message: { content: '{"ok":true}' } }] })
+    }) as typeof fetch
+    assert.deepEqual(await call(), { ok: true })
+    assert.deepEqual(tried, ['retired-model', 'gpt-6-luna'])
+
+    tried.length = 0
+    globalThis.fetch = (async () => {
+      tried.push('x')
+      return Response.json({ error: { code: 'insufficient_quota' } }, { status: 429 })
+    }) as typeof fetch
+    await assert.rejects(call(), (error: OpenAIError) => error.reason === 'no_credit')
+    assert.equal(tried.length, 1)
+  } finally {
+    globalThis.fetch = realFetch
+    for (const [name, value] of [['OPENAI_API_KEY', saved.key], ['OPENAI_MODEL', saved.model]] as const) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  }
 })

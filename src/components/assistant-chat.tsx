@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
+import { formatNaira } from '@/lib/catalog'
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -11,11 +12,19 @@ import {
   useSyncExternalStore,
 } from 'react'
 
+type SuggestedProduct = {
+  slug: string
+  name: string
+  price: number | null
+  inStock: boolean
+}
+
 type ChatMessage = {
   id: string
   role: 'user' | 'assistant'
   content: string
   requestedProducts?: string[]
+  products?: SuggestedProduct[]
   alertStatus?: 'sent' | 'not_configured' | 'failed'
 }
 
@@ -27,9 +36,10 @@ type StoredChat = {
 
 const storageKey = 'justgadget-assistant-chat-v1'
 const quickQuestions = [
-  'Tell me about the iPhone 15 Pro Max',
-  'What gadgets do you have?',
-  'Can you help me find a specific phone?',
+  'What gadgets do you have in stock?',
+  'Help me choose a phone for my budget',
+  'How do I check a used phone’s battery health?',
+  'How do ordering and delivery work?',
 ]
 
 const subscribeToHydration = () => () => {}
@@ -83,6 +93,17 @@ function loadStoredChat(): StoredChat {
   }
 }
 
+function isSuggestedProduct(value: unknown): value is SuggestedProduct {
+  if (!value || typeof value !== 'object') return false
+  const product = value as Record<string, unknown>
+  return (
+    typeof product.slug === 'string' &&
+    typeof product.name === 'string' &&
+    (product.price === null || typeof product.price === 'number') &&
+    typeof product.inStock === 'boolean'
+  )
+}
+
 function isChatMessage(value: unknown): value is ChatMessage {
   if (!value || typeof value !== 'object') return false
   const message = value as Record<string, unknown>
@@ -95,6 +116,9 @@ function isChatMessage(value: unknown): value is ChatMessage {
         message.requestedProducts.every(
           (product) => typeof product === 'string',
         ))) &&
+    (message.products === undefined ||
+      (Array.isArray(message.products) &&
+        message.products.every(isSuggestedProduct))) &&
     (message.alertStatus === undefined ||
       message.alertStatus === 'sent' ||
       message.alertStatus === 'not_configured' ||
@@ -105,6 +129,7 @@ function isChatMessage(value: unknown): value is ChatMessage {
 function parseAssistantResponse(value: unknown): {
   reply: string
   missingProducts: string[]
+  products: SuggestedProduct[]
   alertStatus?: ChatMessage['alertStatus']
 } | null {
   if (!value || typeof value !== 'object') return null
@@ -121,6 +146,9 @@ function parseAssistantResponse(value: unknown): {
     missingProducts: result.missingProducts.filter(
       (product): product is string => typeof product === 'string',
     ),
+    products: Array.isArray(result.products)
+      ? result.products.filter(isSuggestedProduct)
+      : [],
     alertStatus:
       result.alertStatus === 'sent' ||
       result.alertStatus === 'not_configured' ||
@@ -217,6 +245,7 @@ export default function AssistantChat() {
           role: 'assistant' as const,
           content: result.reply,
           requestedProducts: result.missingProducts,
+          products: result.products,
           alertStatus: result.alertStatus,
         },
       ].slice(-40)
@@ -281,9 +310,8 @@ export default function AssistantChat() {
           <p className="assistant-kicker">JUSTGadget · Smart shopping support</p>
           <h1>What gadget can we help you find?</h1>
           <p>
-            Ask about our listed phones, prices and specs—or tell us what
-            you’re looking for. If it isn’t listed, we’ll pass your request
-            to our team when alerts are available.
+            Ask anything about phones, laptops, gadgets and tech, or about our
+            stock, prices, delivery and your orders.
           </p>
         </div>
 
@@ -291,8 +319,8 @@ export default function AssistantChat() {
           <div className="assistant-message assistant-message-bot">
             <span className="assistant-message-label">JUSTGadget assistant</span>
             <p>
-              Hi! I can help with the gadgets shown on our site, including
-              their listed prices and specs. What are you looking for today?
+              Hi! I can explain and compare gadgets, help fix tech problems,
+              and check what we have in stock. What do you need today?
             </p>
           </div>
 
@@ -311,6 +339,19 @@ export default function AssistantChat() {
                 </span>
               )}
               <p>{message.content}</p>
+              {message.products && message.products.length > 0 && (
+                <div className="assistant-products">
+                  {message.products.map((product) => (
+                    <Link key={product.slug} href={`/products/${product.slug}`}>
+                      <strong>{product.name}</strong>
+                      <span>
+                        {product.price !== null && formatNaira(product.price)}
+                        {product.inStock ? ' · In stock' : ' · Out of stock'}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
               {message.requestedProducts &&
                 message.requestedProducts.length > 0 &&
                 message.alertStatus !== 'sent' && (
@@ -366,7 +407,7 @@ export default function AssistantChat() {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Ask about a phone, or tell us what you need…"
+            placeholder="Ask about any gadget, or tell us what you need…"
             maxLength={1500}
             rows={2}
             disabled={!isReady || isSending}
@@ -384,7 +425,8 @@ export default function AssistantChat() {
         </form>
         <p className="assistant-privacy">
           Your chat is saved on this device. Messages are sent to OpenAI to
-          generate replies. Unlisted product requests may also be sent to our
+          generate replies, along with your first name and recent orders if you
+          are signed in. Unlisted product requests may also be sent to our
           team on WhatsApp.
           {isReady && storageError && ' This browser could not save the conversation.'}
         </p>

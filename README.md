@@ -20,7 +20,8 @@ server-side values needed for your deployment:
 - `ADMIN_API_KEY`: optional long, random secret for trusted server-side API
   clients. Never put it in browser code.
 - `OPENAI_API_KEY`: server-only OpenAI API key for the shopping assistant.
-- `OPENAI_MODEL`: optional OpenAI model name (defaults to `gpt-4o-mini`).
+- `OPENAI_MODEL`: optional OpenAI model name (defaults to `gpt-6-luna`; if OpenAI
+  rejects the chosen model, `gpt-6-luna` and then `gpt-4o-mini` are tried).
 - `WHATSAPP_ACCESS_TOKEN`: server-only Meta WhatsApp Cloud API access token.
 - `WHATSAPP_PHONE_NUMBER_ID`: the sending WhatsApp Business phone-number ID.
 - `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET`: webhook verification
@@ -91,8 +92,12 @@ WhatsApp sender numbers, message IDs, and event/media IDs are not included.
 
 ### AI shopping assistant
 
-The “Start a conversation” button opens `/assistant`. The assistant uses only
-published database products and sends replies through the OpenAI API. Its
+The “Start a conversation” button opens `/assistant`. It answers
+general gadget and tech questions, and takes store facts only from live data:
+published products with prices and stock, delivery fees and support contacts
+from admin settings, and the signed-in shopper's own recent orders (no
+addresses, phone numbers or other customers' data). If a reply fails, a
+signed-in administrator sees the reason in the chat. Its
 conversation is saved in the visitor’s browser so it is available if they
 return on that same device. Chat messages are sent to OpenAI to generate
 answers; they are not stored in MongoDB.
