@@ -219,3 +219,17 @@ body > .route-view, .account-main > .route-view { display: block; }
 @keyframes word-in { from { opacity: 0; translate: 0 90px; } }
 @media (max-width: 900px) { @keyframes photo-take-place { from { translate: 0 22svh; scale: 1.25; border-radius: 0; } } }
 .card-button.is-added { background: #1a7a3a; }
+
+/* Privacy and data deletion pages */
+.legal-title { max-width: 816px; padding-bottom: 24px; }
+.legal-title h1 { font-size: clamp(44px, 8vw, 84px); }
+.legal { max-width: 816px; margin: 0 auto; padding: 0 28px 104px; color: var(--ink); font-size: 17px; line-height: 1.7; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .legal { padding: 0 16px 72px; } }
+.legal-updated { color: var(--muted); font-size: 15px; }
+.legal h2 { margin: 48px 0 12px; font-size: 28px; font-weight: 800; letter-spacing: -.04em; line-height: 1.15; }
+.legal p { margin: 0 0 16px; }
+.legal ul, .legal ol { display: grid; gap: 10px; margin: 0 0 16px; padding-left: 22px; }
+.legal ul { list-style: disc; }
+.legal ol { list-style: decimal; }
+.legal li ul { margin: 8px 0 0; }
+.legal a { color: var(--red-dark); text-decoration: underline; text-underline-offset: 3px; }

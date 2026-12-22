@@ -9,7 +9,8 @@ import { priceItems } from '@/lib/cart'
 import { rateLimit } from '@/lib/rate-limit'
 import { getSettings, computeDeliveryFee } from '@/lib/settings'
 import { getSiteUrl } from '@/lib/site-url'
-import { parseIntent, searchTerms } from '@/lib/whatsapp-intents'
+import { isDataDeletionRequest, parseIntent, searchTerms } from '@/lib/whatsapp-intents'
+import { sendEmail } from '@/lib/email'
 import { sendWhatsAppText } from '@/lib/whatsapp'
 import { emailSchema, normalizePhone } from '@/lib/validation'
 import type { ProductResponse } from '@/lib/products'
@@ -108,8 +109,13 @@ export async function handleCustomerMessage(event: WhatsAppQueuedMessage) {
     return
   }
 
-  const session = await getSession(sender)
   const text = event.text.trim()
+  if (isDataDeletionRequest(text)) {
+    await reply(await requestDataDeletion(sender))
+    return
+  }
+
+  const session = await getSession(sender)
   const intent = parseIntent(text)
 
   // Global commands work from any step.
@@ -232,6 +238,23 @@ export async function handleCustomerMessage(event: WhatsAppQueuedMessage) {
       return
     }
   }
+}
+
+/** Passes the request to the store owner, who deletes the data by hand. Returns the reply for the customer. */
+async function requestDataDeletion(sender: string) {
+  const { supportEmail } = await getSettings()
+  const result = supportEmail
+    ? await sendEmail({
+        to: supportEmail,
+        subject: 'A customer asked you to delete their data',
+        text: `The WhatsApp number +${sender} asked JUSTGadget to delete their data. Delete what the store holds about this number, then reply to them on WhatsApp.\n\nWhat to delete: ${getSiteUrl()}/data-deletion`,
+      })
+    : { sent: false as const }
+  if (result.sent) return 'We have received your request to delete your data. We will message you here when it is done.'
+  console.error('A data deletion request from WhatsApp could not be passed to the store owner by email')
+  return supportEmail
+    ? `To delete your data, please email ${supportEmail} and include this WhatsApp number.`
+    : `To delete your data, please see ${getSiteUrl()}/data-deletion`
 }
 
 async function collectDetail(session: CustomerSession, text: string, reply: (t: string) => Promise<void>) {

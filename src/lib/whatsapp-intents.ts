@@ -23,6 +23,11 @@ export function parseIntent(raw: string): Intent {
   return { type: 'search', query: text.slice(0, 80) }
 }
 
+/** The words our data deletion page tells customers to send. */
+export function isDataDeletionRequest(raw: string) {
+  return /^(please )?(delete|remove|erase) (all )?my (personal )?(data|information|info|account)( please)?[.!]*$/i.test(raw.trim().replace(/\s+/g, ' '))
+}
+
 const STOP_WORDS = new Set(['do', 'you', 'have', 'any', 'the', 'a', 'an', 'i', 'want', 'need', 'looking', 'for', 'is', 'are', 'there', 'price', 'of', 'how', 'much', 'show', 'me', 'please', 'available', 'in', 'stock', 'got'])
 
 export function searchTerms(query: string) {
