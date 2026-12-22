@@ -9,7 +9,7 @@ import {
 } from '../src/lib/pricing'
 import { hashPassword, verifyPassword } from '../src/lib/password'
 import { allowedTransitions, canTransition, generateOrderNumber, storeTransitions } from '../src/lib/order-rules'
-import { parseIntent, searchTerms } from '../src/lib/whatsapp-intents'
+import { isDataDeletionRequest, parseIntent, searchTerms } from '../src/lib/whatsapp-intents'
 import { verifyPaystackSignature } from '../src/lib/paystack'
 import {
   checkoutSchema,
@@ -331,6 +331,11 @@ test('built-in responder: reads budgets but not model numbers', () => {
   assert.equal(readBudget('₦450,000 phones'), 450_000)
   assert.equal(readBudget('1.2m laptop'), 1_200_000)
   assert.equal(readBudget('iphone 13'), null)
+})
+
+test('whatsapp: data deletion requests are recognised, product messages are not', () => {
+  for (const text of ['Delete my data', 'please delete my account', 'DELETE  MY DATA.']) assert.equal(isDataDeletionRequest(text), true, text)
+  for (const text of ['remove 1', 'data cable', 'delete my data from an old iPhone before I sell it']) assert.equal(isDataDeletionRequest(text), false, text)
 })
 
 test('device library: entries are complete and plausible', () => {
