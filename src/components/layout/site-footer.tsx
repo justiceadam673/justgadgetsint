@@ -31,6 +31,7 @@ export function SiteFooter({ whatsapp }: { whatsapp?: string }) {
           {whatsapp && <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer">WhatsApp us</a>}
         </div>
       </div>
+      <p className="footer-word" aria-hidden="true">{[...'JUSTGadget'].map((letter, i) => <span key={i} style={{ '--i': i } as React.CSSProperties}>{letter}</span>)}</p>
       <p className="jg-copy">© {new Date().getFullYear()} JUSTGadget. Secure payments by Paystack.</p>
     </footer>
   )

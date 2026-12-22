@@ -67,10 +67,10 @@ export default async function ProductsPage({ searchParams }: Props) {
     <main className="store-page">
       <SiteHeader />
       <section className="product-catalog">
-        <div className="catalog-intro">
+        <header className="page-title">
           <p className="section-kicker">The catalogue</p>
-          <h1>{category || 'All products'}</h1>
-        </div>
+          <h1><span>{category || 'All products'}</span></h1>
+        </header>
 
         <form className="admin-filters jg-filters" method="get" action="/products">
           <input type="search" name="q" defaultValue={q} placeholder="Search gadgets" aria-label="Search" />
