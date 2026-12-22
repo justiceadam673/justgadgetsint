@@ -31,7 +31,8 @@ import {
   readReply,
   type AssistantContext,
 } from '../src/lib/assistant'
-import { openAIJson, type OpenAIError } from '../src/lib/openai'
+import { AIError, aiJson, clearPausedProviders, type AIMessage } from '../src/lib/ai'
+import { answerWithoutAI, readBudget } from '../src/lib/assistant-builtin'
 import { defaultSettings } from '../src/lib/settings'
 import type { OrderDocument } from '../src/types/order'
 import { orderStatuses } from '../src/types/order'
@@ -243,36 +244,84 @@ test('assistant: only real products become cards, listed ones are never "missing
   assert.equal(readReply({ reply: '' }, []), null)
 })
 
-test('openai: falls back when a model is rejected, stops when credit is gone', async () => {
+test('ai: moves to the next free service, skips a whole account that needs a card', async () => {
   const realFetch = globalThis.fetch
-  const saved = { key: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL }
-  process.env.OPENAI_API_KEY = 'test'
-  process.env.OPENAI_MODEL = 'retired-model'
-  const call = () => openAIJson({ messages: [], schemaName: 's', schema: {}, maxTokens: 10, timeoutMs: 1000 })
+  const names = ['AI_GATEWAY_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY'] as const
+  const saved = names.map((name) => process.env[name])
+  names.forEach((name) => (process.env[name] = 'test'))
   const tried: string[] = []
-  try {
-    globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
-      const { model } = JSON.parse(String(init.body))
-      tried.push(model)
-      return model === 'retired-model'
-        ? Response.json({ error: { code: 'model_not_found' } }, { status: 404 })
-        : Response.json({ choices: [{ message: { content: '{"ok":true}' } }] })
-    }) as typeof fetch
-    assert.deepEqual(await call(), { ok: true })
-    assert.deepEqual(tried, ['retired-model', 'gpt-6-luna'])
-
-    tried.length = 0
-    globalThis.fetch = (async () => {
-      tried.push('x')
-      return Response.json({ error: { code: 'credit_balance_exhausted' } }, { status: 429 })
-    }) as typeof fetch
-    await assert.rejects(call(), (error: OpenAIError) => error.reason === 'no_credit')
-    assert.equal(tried.length, 1)
-  } finally {
-    globalThis.fetch = realFetch
-    for (const [name, value] of [['OPENAI_API_KEY', saved.key], ['OPENAI_MODEL', saved.model]] as const) {
-      if (value === undefined) delete process.env[name]
-      else process.env[name] = value
+  let groqWorks = true
+  globalThis.fetch = (async (url: unknown, init: RequestInit) => {
+    tried.push(`${new URL(String(url)).hostname} ${JSON.parse(String(init.body)).model}`)
+    if (String(url).includes('vercel')) {
+      return Response.json({ error: { type: 'customer_verification_required' } }, { status: 403 })
     }
+    if (String(url).includes('groq') && groqWorks) {
+      return Response.json({ choices: [{ message: { content: '{"ok":true}' } }] })
+    }
+    return Response.json({ error: { code: 'credit_balance_exhausted' } }, { status: 429 })
+  }) as typeof fetch
+  const call = (content: AIMessage['content'] = 'hi') =>
+    aiJson({ messages: [{ role: 'user', content }], schemaName: 's', schema: {}, maxTokens: 10, timeoutMs: 1000 })
+  try {
+    clearPausedProviders()
+    assert.deepEqual(await call(), { ok: true })
+    assert.deepEqual(tried, ['ai-gateway.vercel.sh openai/gpt-6-luna', 'api.groq.com openai/gpt-oss-120b'])
+
+    // The service that needs a card is not asked again straight away.
+    tried.length = 0
+    await call()
+    assert.deepEqual(tried, ['api.groq.com openai/gpt-oss-120b'])
+
+    // Photos never go to a text-only model.
+    tried.length = 0
+    clearPausedProviders()
+    groqWorks = false
+    await assert.rejects(
+      call([{ type: 'image_url', image_url: { url: 'x' } }]),
+      (error: AIError) => error.failures.map((f) => f.reason).join() === 'needs_card,request_rejected,no_credit',
+    )
+    assert.ok(!tried.some((entry) => entry.includes('groq')))
+  } finally {
+    clearPausedProviders()
+    globalThis.fetch = realFetch
+    names.forEach((name, i) => {
+      if (saved[i] === undefined) delete process.env[name]
+      else process.env[name] = saved[i]
+    })
   }
+})
+
+test('built-in responder: answers store questions from live data', () => {
+  const products = [
+    listed({}),
+    listed({ name: 'HP EliteBook 840', slug: 'hp', brand: 'HP', category: 'Laptops', price: 300_000 }),
+  ]
+  const context: AssistantContext = {
+    products, detailed: products, settings: { ...defaultSettings, stateDeliveryFees: { Lagos: 3000 } },
+    supportWhatsApp: '234800', paymentsReady: true, shopper: null, today: '2026-12-22',
+  }
+  const ask = (message: string, over: Partial<AssistantContext> = {}) =>
+    answerWithoutAI(message, { ...context, ...over })
+
+  assert.deepEqual(ask('How much is the iPhone 13?').productSlugs, ['iphone-13'])
+  assert.deepEqual(ask('do you have laptops').productSlugs, ['hp'])
+  assert.deepEqual(ask('something under 350k').productSlugs, ['hp'])
+  assert.equal(ask('What gadgets do you have in stock?').productSlugs.length, 2)
+  assert.deepEqual(ask('do you have a PlayStation').productSlugs, [])
+  assert.match(ask('iphone 15 pro max').reply, /could not find an exact match/)
+  assert.match(ask('my phone is not charging').reply, /can't answer that one right now/)
+  assert.match(ask('how much is delivery to Lagos').reply, /Lagos is ₦3,000/)
+  assert.match(ask('where is my order').reply, /sign in/)
+  assert.match(ask('is there a warranty').reply, /don't have those terms confirmed/)
+  assert.match(ask('why is my laptop slow').reply, /can't answer that one right now/)
+  const order = { orderNumber: 'JG-9', status: 'SHIPPED', total: 5000 } as unknown as OrderDocument
+  assert.match(ask('where is my order', { shopper: { firstName: 'Ada', orders: [order] } }).reply, /JG-9: shipped/)
+})
+
+test('built-in responder: reads budgets but not model numbers', () => {
+  assert.equal(readBudget('under 300k'), 300_000)
+  assert.equal(readBudget('₦450,000 phones'), 450_000)
+  assert.equal(readBudget('1.2m laptop'), 1_200_000)
+  assert.equal(readBudget('iphone 13'), null)
 })

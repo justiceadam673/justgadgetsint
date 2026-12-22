@@ -1,4 +1,4 @@
-import { openAIJson } from '@/lib/openai'
+import { aiJson } from '@/lib/ai'
 
 export interface ExtractedProductDetails {
   name: string
@@ -66,7 +66,7 @@ export async function extractProductDetails({
     })),
   ]
 
-  const extracted = await openAIJson({
+  const extracted = await aiJson({
     messages: [
       {
         role: 'system',

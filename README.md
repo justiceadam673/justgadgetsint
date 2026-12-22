@@ -19,9 +19,14 @@ server-side values needed for your deployment:
   of at least 32 characters for signed HttpOnly admin sessions.
 - `ADMIN_API_KEY`: optional long, random secret for trusted server-side API
   clients. Never put it in browser code.
-- `OPENAI_API_KEY`: server-only OpenAI API key for the shopping assistant.
-- `OPENAI_MODEL`: optional OpenAI model name (defaults to `gpt-6-luna`; if OpenAI
-  rejects the chosen model, `gpt-6-luna` and then `gpt-4o-mini` are tried).
+- AI services for the assistant, tried in this order (the first that works answers):
+  1. Vercel AI Gateway: no key needed on Vercel. Its free monthly credit needs a
+     card on the Vercel account.
+  2. `GROQ_API_KEY`: optional free key from console.groq.com, no card needed.
+  3. `OPENAI_API_KEY`: optional paid key, with `OPENAI_MODEL` to choose a model.
+
+  If none works, a built-in responder answers store questions from live data.
+  Reading product photos sent by WhatsApp needs Vercel AI Gateway or OpenAI.
 - `WHATSAPP_ACCESS_TOKEN`: server-only Meta WhatsApp Cloud API access token.
 - `WHATSAPP_PHONE_NUMBER_ID`: the sending WhatsApp Business phone-number ID.
 - `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET`: webhook verification
@@ -96,10 +101,10 @@ The “Start a conversation” button opens `/assistant`. It answers
 general gadget and tech questions, and takes store facts only from live data:
 published products with prices and stock, delivery fees and support contacts
 from admin settings, and the signed-in shopper's own recent orders (no
-addresses, phone numbers or other customers' data). If a reply fails, a
-signed-in administrator sees the reason in the chat. Its
+addresses, phone numbers or other customers' data). When no AI
+service is available, a signed-in administrator sees why in the chat. Its
 conversation is saved in the visitor’s browser so it is available if they
-return on that same device. Chat messages are sent to OpenAI to generate
+return on that same device. Chat messages are sent to the AI service in use to generate
 answers; they are not stored in MongoDB.
 
 When the assistant identifies a specifically requested item that is not in the

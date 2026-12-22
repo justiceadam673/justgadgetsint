@@ -1,14 +1,16 @@
 import { ApiError, clientIp } from '@/lib/api'
+import { AIError, aiJson, type AIFailure } from '@/lib/ai'
 import {
   buildSystemPrompt,
   parseChatRequest,
   pickDetailedProducts,
   readReply,
   replySchema,
+  type AssistantContext,
 } from '@/lib/assistant'
+import { answerWithoutAI } from '@/lib/assistant-builtin'
 import { getAssistantCatalog } from '@/lib/assistant-catalog'
 import { assertSameOrigin, getSessionUser, isAdminRequestContext } from '@/lib/auth'
-import { OpenAIError, openAIJson, type OpenAIFailure } from '@/lib/openai'
 import { listOrdersForUser } from '@/lib/orders'
 import { isPaystackConfigured } from '@/lib/paystack'
 import { rateLimit } from '@/lib/rate-limit'
@@ -23,15 +25,25 @@ const maxRequestLength = 60_000
 
 type AlertStatus = 'sent' | 'not_configured' | 'failed'
 
+const failureText: Record<AIFailure, string> = {
+  not_configured: 'no key set',
+  invalid_key: 'the key was rejected',
+  needs_card: 'waiting for a card on the Vercel account (the monthly credit is free)',
+  no_credit: 'no credit left',
+  rate_limited: 'free limit reached for now',
+  request_rejected: 'the request was rejected, see the Vercel logs',
+  unavailable: 'did not respond',
+  bad_response: 'gave an incomplete answer',
+}
+const providerNames = { vercel: 'Vercel AI', groq: 'Groq', openai: 'OpenAI' }
+
 /** Shown only to a signed-in administrator, so the store owner knows what to fix. */
-const ownerHints: Record<OpenAIFailure, string> = {
-  not_configured: 'OPENAI_API_KEY is not set in Vercel.',
-  invalid_key: 'OpenAI rejected the API key. Create a new key and update OPENAI_API_KEY in Vercel.',
-  no_credit: 'The OpenAI account has no credit left. Add credit under Billing on platform.openai.com.',
-  rate_limited: 'OpenAI is limiting how often this account can send requests. Try again in a minute.',
-  request_rejected: 'OpenAI rejected the request for every model tried. Check OPENAI_MODEL and the Vercel logs.',
-  unavailable: 'OpenAI did not respond in time. Try again shortly.',
-  bad_response: 'OpenAI returned an incomplete answer. Try again.',
+function ownerNotice(error: unknown) {
+  const causes =
+    error instanceof AIError
+      ? error.failures.map((f) => `${providerNames[f.provider]}: ${failureText[f.reason]}`).join('; ')
+      : 'unexpected error, see the Vercel logs'
+  return `Only you can see this: the built-in responder answered because no AI service is available. ${causes}.`
 }
 
 function errorResponse(message: string, status: number) {
@@ -121,7 +133,7 @@ export async function POST(request: Request) {
   ])
 
   const chatText = [...parsed.history.slice(-4).map((item) => item.content), parsed.message].join(' ')
-  const systemPrompt = buildSystemPrompt({
+  const context: AssistantContext = {
     products,
     detailed: pickDetailedProducts(products, chatText),
     settings,
@@ -129,46 +141,39 @@ export async function POST(request: Request) {
     paymentsReady: isPaystackConfigured(),
     shopper,
     today: new Date().toISOString().slice(0, 10),
-  })
+  }
 
-  let answer: ReturnType<typeof readReply>
+  let answer: ReturnType<typeof readReply> = null
+  let notice: string | null = null
   try {
     answer = readReply(
-      await openAIJson({
+      await aiJson({
         messages: [
-          { role: 'system', content: systemPrompt },
+          { role: 'system', content: buildSystemPrompt(context) },
           ...parsed.history,
           { role: 'user', content: parsed.message },
         ],
         schemaName: 'justgadget_assistant_reply',
         schema: replySchema,
-        // Includes the model's hidden reasoning, so leave room beyond the visible reply.
-        maxTokens: 4000,
-        timeoutMs: 45_000,
+        // Includes the model's hidden reasoning. Free plans count this against their limits.
+        maxTokens: 2500,
+        timeoutMs: 40_000,
       }),
       products,
     )
-    if (!answer) throw new OpenAIError('bad_response', 'The assistant reply was empty')
   } catch (error) {
-    console.error('Assistant reply failed:', error)
-    const reason = error instanceof OpenAIError ? error.reason : 'unavailable'
-    if (await safely(isAdminRequestContext, false)) {
-      return errorResponse(`Only you can see this: ${ownerHints[reason]}`, 502)
-    }
-    return errorResponse(
-      supportWhatsApp
-        ? `The assistant is unavailable right now. You can reach us on WhatsApp at +${supportWhatsApp}.`
-        : 'The assistant is unavailable right now. Please try again shortly.',
-      502,
-    )
+    console.error('Assistant used the built-in responder:', error)
+    if (await safely(isAdminRequestContext, false)) notice = ownerNotice(error)
   }
+  answer ??= readReply(answerWithoutAI(parsed.message, context), products)
+  if (!answer) return errorResponse('The assistant is unavailable right now. Please try again shortly.', 502)
 
   const alertStatus = answer.missingProducts.length
     ? await notifyWhatsApp(answer.missingProducts, parsed.message, parsed.conversationId)
     : null
 
   return Response.json(
-    { ...answer, alertStatus },
+    { ...answer, alertStatus, ...(notice ? { notice } : {}) },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }
