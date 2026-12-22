@@ -1,7 +1,10 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { HomeHero } from '@/components/layout/home-hero'
+import { BigLinks } from '@/components/layout/big-links'
+import { Deck } from '@/components/layout/deck'
 import { Showcase } from '@/components/layout/showcase'
+import { Spotlight } from '@/components/layout/spotlight'
 import { SiteHeader } from '@/components/layout/site-header'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { NewsletterForm } from '@/components/layout/newsletter-form'
@@ -57,6 +60,7 @@ export default async function Page() {
     getSupportWhatsApp(),
     safely(async () => (await col<ReviewDocument>('reviews')).find({ status: 'published', rating: { $gte: 4 } }).sort({ createdAt: -1 }).limit(3).toArray(), []),
   ])
+  const spotlight = newest.find((p) => p.image)
   const wa = whatsappLink(whatsapp, 'Hello JUSTGadget, I would like to buy a gadget.')
 
   return (
@@ -67,28 +71,29 @@ export default async function Page() {
       {categories.length > 0 && (
         <section className="deals">
           <div className="section-heading"><div><p className="section-kicker">Browse</p><h2>Shop by category</h2></div></div>
-          <div className="jg-chips">
-            {categories.map((c) => (
-              <Link key={c.slug} href={`/products?category=${encodeURIComponent(c.name)}`}>{c.name} <small>{c.count}</small></Link>
-            ))}
-          </div>
+          <BigLinks links={categories.map((c) => ({
+            title: c.name,
+            note: c.count ? `${c.count} gadget${c.count === 1 ? '' : 's'}` : 'No gadgets yet',
+            href: `/products?category=${encodeURIComponent(c.name)}`,
+          }))} />
         </section>
       )}
 
       <Section id="featured" kicker="Hand-picked" title="Featured devices" href="/products" products={featured} empty />
-      <Showcase />
-      <Section kicker="Just in" title="New arrivals" href="/products?sort=newest" products={newest} />
+      <Showcase label="How we sell" photo="/premium-phone.jpg" words={['Tested.', 'Graded.', 'Yours.']} />
+      {spotlight && <Spotlight product={spotlight} />}
+      <Section kicker="Just in" title={spotlight ? 'More new arrivals' : 'New arrivals'} href="/products?sort=newest" products={newest.filter((p) => p !== spotlight)} />
       <Section kicker="Customer favourites" title="Best sellers" href="/products?sort=popular" products={best} />
       <Section id="deals" kicker="Limited offers" title="Special deals" href="/deals" products={deals} />
 
       <section className="jg-why">
         <div className="section-heading"><div><p className="section-kicker">Why JUSTGadget</p><h2>Buy with confidence</h2></div></div>
-        <div className="jg-why-grid">
-          <div><h3>Tested before sale</h3><p>Every device goes through a checklist, and the grade and battery health are stated up front.</p></div>
-          <div><h3>Secure payments</h3><p>Card and bank payments are processed by Paystack. We never see or store your card details.</p></div>
-          <div><h3>Confirmed on both sides</h3><p>We tell you when your order ships, and you confirm when it reaches you.</p></div>
-          <div><h3>Real support</h3><p>Talk to a person on WhatsApp, before and after you buy.</p></div>
-        </div>
+        <Deck cards={[
+          { title: 'Tested before sale', text: 'Every device goes through a checklist, and the grade and battery health are stated up front.' },
+          { title: 'Secure payments', text: 'Card and bank payments are processed by Paystack. We never see or store your card details.' },
+          { title: 'Confirmed on both sides', text: 'We tell you when your order ships, and you confirm when it reaches you.' },
+          { title: 'Real support', text: 'Talk to a person on WhatsApp, before and after you buy.' },
+        ]} />
       </section>
 
       {reviews.length > 0 && (
@@ -110,12 +115,17 @@ export default async function Page() {
         <div>
           <p className="section-kicker">Prefer chat?</p>
           <h2>Shop directly on WhatsApp.</h2>
+          {wa ? (
+            <a className="support-button" href={wa} target="_blank" rel="noreferrer">Chat on WhatsApp →</a>
+          ) : (
+            <Link className="support-button" href="/assistant">Ask our assistant →</Link>
+          )}
         </div>
-        {wa ? (
-          <a className="support-button" href={wa} target="_blank" rel="noreferrer">Chat on WhatsApp →</a>
-        ) : (
-          <Link className="support-button" href="/assistant">Ask our assistant →</Link>
-        )}
+        <div className="support-chat" aria-hidden="true">
+          <span>Is this one still available?</span>
+          <span>How is the battery?</span>
+          <span>I’ll take it.</span>
+        </div>
       </section>
 
       <section className="jg-why">

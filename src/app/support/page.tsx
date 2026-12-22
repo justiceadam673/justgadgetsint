@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import { BigLinks } from '@/components/layout/big-links'
 import { SiteHeader } from '@/components/layout/site-header'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { getSupportWhatsApp, whatsappLink } from '@/lib/store-info'
@@ -16,14 +16,14 @@ export default async function SupportPage() {
   return (
     <main className="store-page">
       <SiteHeader />
-      <section className="jg-why">
-        <div className="section-heading"><div><p className="section-kicker">We are here to help</p><h1>Support</h1></div></div>
-        <div className="jg-why-grid">
-          {link && <div><h3>WhatsApp</h3><p>Ask about a product, availability or an order.</p><a className="primary-button" href={link} target="_blank" rel="noreferrer">Chat with us</a></div>}
-          <div><h3>Shopping assistant</h3><p>Describe what you need and get matched with products in stock.</p><Link className="primary-button" href="/assistant">Open assistant</Link></div>
-          <div><h3>Your orders</h3><p>See your orders, and confirm when one reaches you.</p><Link className="primary-button" href="/account/orders">View orders</Link></div>
-          {settings?.supportEmail && <div><h3>Email</h3><p><a href={`mailto:${settings.supportEmail}`}>{settings.supportEmail}</a></p></div>}
-        </div>
+      <header className="page-title"><p className="section-kicker">We are here to help</p><h1><span>Support</span></h1></header>
+      <section className="deals support-links">
+        <BigLinks links={[
+          ...(link ? [{ title: 'WhatsApp', note: 'Ask about a product, availability or an order.', href: link }] : []),
+          { title: 'Ask AI', note: 'Describe what you need and get matched with products in stock.', href: '/assistant' },
+          { title: 'Your orders', note: 'See your orders, and confirm when one reaches you.', href: '/account/orders' },
+          ...(settings?.supportEmail ? [{ title: 'Email', note: settings.supportEmail, href: `mailto:${settings.supportEmail}` }] : []),
+        ]} />
       </section>
       <SiteFooter whatsapp={whatsapp} />
     </main>

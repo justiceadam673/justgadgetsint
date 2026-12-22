@@ -15,7 +15,7 @@ export default async function DealsPage() {
     <main className="store-page">
       <SiteHeader />
       <section className="product-catalog">
-        <div className="catalog-intro"><p className="section-kicker">Limited offers</p><h1>Deals</h1></div>
+        <header className="page-title"><p className="section-kicker">Limited offers</p><h1><span>Deals</span></h1></header>
         {deals.length ? (
           <div className="product-grid">{deals.map((p) => <ProductCard key={p.id} product={p} />)}</div>
         ) : (
