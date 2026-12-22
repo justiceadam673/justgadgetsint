@@ -3,6 +3,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { PasswordField } from '@/components/ui/password-field'
+import { useRouter } from 'next/navigation'
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import type { ProductResponse, ProductStatus } from '@/lib/products'
 import { formatNaira } from '@/lib/catalog'
@@ -87,6 +88,7 @@ async function responseJson(response: Response) {
 }
 
 export default function AdminPage() {
+  const router = useRouter()
   const [authenticated, setAuthenticated] = useState(false)
   const [checkingSession, setCheckingSession] = useState(true)
   const [password, setPassword] = useState('')
@@ -148,17 +150,12 @@ export default function AdminPage() {
       )
       setPassword('')
       setAuthenticated(true)
+      router.refresh()
     } catch (cause) {
       setLoginError(cause instanceof Error ? cause.message : 'Unable to sign in')
     } finally {
       setBusy(false)
     }
-  }
-
-  async function logOut() {
-    await fetch('/api/admin/session', { method: 'DELETE' })
-    setAuthenticated(false)
-    setProducts([])
   }
 
   function startCreate() {
@@ -285,27 +282,13 @@ export default function AdminPage() {
     <main className="admin-shell">
       <header className="admin-header">
         <div>
-          <Link className="brand" href="/">JUSTGadget</Link>
-          <p>Product management</p>
+          <h1>Products</h1>
+          <p>Review WhatsApp submissions and manage published products.</p>
         </div>
-        <div className="admin-header-actions">
-          <Link className="admin-secondary-button" href="/admin">Dashboard</Link>
-          <Link className="admin-secondary-button" href="/admin/whatsapp">WhatsApp settings</Link>
-          <Link className="admin-secondary-button" href="/products">View store</Link>
-          <button className="admin-secondary-button" onClick={logOut}>Sign out</button>
-        </div>
+        <button className="ui-btn ui-btn-primary" onClick={startCreate}>Add product</button>
       </header>
 
       <section className="admin-panel">
-        <div className="admin-section-heading">
-          <div>
-            <p className="section-kicker">Catalog</p>
-            <h1>Products</h1>
-            <p>Review WhatsApp submissions and manage published products.</p>
-          </div>
-          <button className="primary-button" onClick={startCreate}>Add product</button>
-        </div>
-
         <div className="admin-filters">
           <label>
             <span>Search</span>

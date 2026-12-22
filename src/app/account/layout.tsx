@@ -1,25 +1,29 @@
-import Link from 'next/link'
-import { PageShell } from '@/components/ui/page-shell'
-import { LogoutButton } from '@/components/account/logout-button'
-import { requirePageUser } from '@/lib/auth'
+import { AccountNav } from '@/components/account/account-nav'
+import { SiteFooter } from '@/components/layout/site-footer'
+import { SiteHeader } from '@/components/layout/site-header'
+import { getAccountSummary } from '@/lib/account'
+import { requirePageUser, toPublicUser } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { robots: { index: false } }
+export const metadata = { title: 'My account | JUSTGadget', robots: { index: false } }
 
 export default async function AccountLayout({ children }: { children: React.ReactNode }) {
   const user = await requirePageUser('/account')
+  const { activeCount, wishlistCount } = await getAccountSummary(user._id)
   return (
-    <PageShell title={`Hi, ${user.name.split(' ')[0]}`} kicker="My account">
-      <nav className="jg-tabs" aria-label="Account">
-        <Link href="/account">Overview</Link>
-        <Link href="/account/orders">Orders</Link>
-        <Link href="/account/profile">Profile</Link>
-        <Link href="/account/addresses">Addresses</Link>
-        <Link href="/account/wishlist">Wishlist</Link>
-        {user.role === 'ADMIN' && <Link href="/admin">Admin</Link>}
-        <LogoutButton />
-      </nav>
-      {children}
-    </PageShell>
+    <div className="store-page">
+      <SiteHeader initialUser={toPublicUser(user)} initialCounts={{ activeCount, wishlistCount }} />
+      <div className="account-shell">
+        <aside className="account-side">
+          <div className="account-id">
+            <span className="ui-avatar" aria-hidden="true">{user.name.trim().charAt(0).toUpperCase()}</span>
+            <div><strong>{user.name}</strong><small>{user.email}</small></div>
+          </div>
+          <AccountNav isAdmin={user.role === 'ADMIN'} />
+        </aside>
+        <main className="account-main">{children}</main>
+      </div>
+      <SiteFooter />
+    </div>
   )
 }

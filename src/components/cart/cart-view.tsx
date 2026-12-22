@@ -4,6 +4,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useState } from 'react'
 import { useCart } from '@/hooks/use-cart'
+import { EmptyState } from '@/components/ui/empty-state'
 import { formatNaira } from '@/lib/catalog'
 
 export function CartView() {
@@ -22,10 +23,7 @@ export function CartView() {
   if (loading) return <p>Loading your cart…</p>
   if (!cart.lines.length) {
     return (
-      <div className="no-results">
-        <p>Your cart is empty.</p>
-        <Link href="/products">Continue shopping</Link>
-      </div>
+      <section className="ui-card"><EmptyState icon="cart" title="Your cart is empty" text="Tested phones, laptops and accessories are waiting in the store." href="/products" action="Browse gadgets" /></section>
     )
   }
 

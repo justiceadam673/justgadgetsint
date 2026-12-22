@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 
 const heroMessages = [
@@ -87,7 +87,7 @@ export function HomeHero() {
   }, [prefersReducedMotion])
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <section className="hero" id="shop">
         <div className="hero-copy">
           <motion.div
@@ -98,21 +98,24 @@ export function HomeHero() {
             <span className="pulse" />
             Verified devices · Nigeria
           </motion.div>
-          <motion.h1
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.08, duration: 0.65 }}
-          >
-            Smart gadgets.
-            <span> Honest prices.</span>
-          </motion.h1>
+          <h1 aria-label="Smart gadgets. Honest prices.">
+            {[['Smart', false], ['gadgets.', false], ['Honest', true], ['prices.', true]].map(([word, red], i) => (
+              <span key={String(word)} className={red ? 'hero-word hero-word-red' : 'hero-word'} aria-hidden="true">
+                <motion.span
+                  initial={{ y: '115%', rotate: 7 }}
+                  animate={{ y: 0, rotate: 0 }}
+                  transition={{ delay: 0.12 + i * 0.1, duration: 0.95, ease: [0.16, 1, 0.3, 1] }}
+                >{word}</motion.span>
+              </span>
+            ))}
+          </h1>
           <motion.p
             className="hero-lead"
             aria-label={currentHeroMessage}
             aria-live="off"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.16, duration: 0.65 }}
+            transition={{ delay: 0.6, duration: 0.65 }}
           >
             <span aria-hidden="true">{visibleHeroMessage}</span>
             <span className="typewriter-cursor" aria-hidden="true" />
@@ -121,7 +124,7 @@ export function HomeHero() {
             className="hero-actions"
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.24 }}
+            transition={{ delay: 0.72 }}
           >
             <Link className="primary-button" href="/products">
               Shop now <ArrowIcon />
@@ -132,7 +135,7 @@ export function HomeHero() {
             className="hero-proof"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ delay: 0.45 }}
+            transition={{ delay: 0.9 }}
           >
             <div><strong>10-point</strong><span>device checks</span></div>
             <div><strong>Clear</strong><span>grade & battery</span></div>
@@ -142,9 +145,9 @@ export function HomeHero() {
 
         <motion.div
           className="hero-visual"
-          initial={{ opacity: 0, x: 35, rotate: 1 }}
-          animate={{ opacity: 1, x: 0, rotate: 0 }}
-          transition={{ delay: 0.12, duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+          initial={{ clipPath: 'inset(100% 0% 0% 0% round 34px)' }}
+          animate={{ clipPath: 'inset(0% 0% 0% 0% round 34px)' }}
+          transition={{ delay: 0.2, duration: 1.15, ease: [0.76, 0, 0.24, 1] }}
         >
           <div className="visual-label">JUSTGadget · Device spotlight</div>
           <video
@@ -193,6 +196,6 @@ export function HomeHero() {
         </div>
       </section>
 
-    </>
+    </MotionConfig>
   )
 }

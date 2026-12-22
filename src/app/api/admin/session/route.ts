@@ -1,4 +1,5 @@
 import { clientIp, errorResponse } from '@/lib/api'
+import { isAdminRequestContext } from '@/lib/auth'
 import { rateLimit } from '@/lib/rate-limit'
 import {
   adminSessionCookie,
@@ -11,7 +12,8 @@ import {
 export const runtime = 'nodejs'
 
 export async function GET(request: Request) {
-  if (!hasValidAdminSession(request)) {
+  // Staff accounts with the ADMIN role count too, exactly as they do on every other admin route.
+  if (!hasValidAdminSession(request) && !(await isAdminRequestContext())) {
     return Response.json({ authenticated: false }, { status: 401 })
   }
   return Response.json({ authenticated: true })

@@ -35,11 +35,11 @@ export default function AdminCustomersPage() {
         <ul className="jg-list">
           {data?.customers.map((c) => (
             <li key={c.id}>
-              <button className="text-button" onClick={() => view(c.id)}><strong>{c.name}</strong></button>
+              <button className="admin-row-link" onClick={() => view(c.id)}><strong>{c.name}</strong></button>
               <span>{c.email}<br /><small>{c.phone || 'no phone'}</small></span>
               <span>{c.orders} orders · {formatNaira(c.totalSpent)}</span>
-              <StatusBadge status={c.role === 'ADMIN' ? 'PROCESSING' : 'PAID'} /><span>{c.role.toLowerCase()}</span>
-              <span>{c.status}</span>
+              <span className="jg-badge jg-info">{c.role.toLowerCase()}</span>
+              <span className={`jg-badge ${c.status === 'active' ? 'jg-ok' : 'jg-bad'}`}>{c.status}</span>
               <button className="admin-secondary-button" onClick={() => patch(c.id, { status: c.status === 'active' ? 'suspended' : 'active' }, c.status === 'active' ? `Suspend ${c.name}? They will be signed out.` : `Reactivate ${c.name}?`)}>{c.status === 'active' ? 'Suspend' : 'Reactivate'}</button>
               <button className="admin-secondary-button" onClick={() => patch(c.id, { role: c.role === 'ADMIN' ? 'CUSTOMER' : 'ADMIN' }, c.role === 'ADMIN' ? `Remove admin rights from ${c.name}?` : `Give ${c.name} full administrator access?`)}>{c.role === 'ADMIN' ? 'Remove admin' : 'Make admin'}</button>
             </li>
@@ -50,7 +50,7 @@ export default function AdminCustomersPage() {
       </section>
       {open && (
         <section className="admin-panel">
-          <h2>{open.customer.name} — purchase history</h2>
+          <h2>{open.customer.name}: purchase history</h2>
           <p>{open.customer.email} · {open.customer.phone || 'no phone'} · joined {new Date(open.customer.createdAt).toLocaleDateString('en-NG')}</p>
           <ul className="jg-list">{open.orders.map((o) => <li key={o.id}><a href={`/admin/orders/${o.id}`}>{o.orderNumber}</a><span>{formatNaira(o.total)}</span><StatusBadge status={o.status} /><StatusBadge status={o.paymentStatus} /></li>)}{!open.orders.length && <li>No orders.</li>}</ul>
           <button className="text-button" onClick={() => setOpen(null)}>Close</button>

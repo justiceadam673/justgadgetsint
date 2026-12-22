@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useCart } from '@/hooks/use-cart'
 import { useAuth } from '@/hooks/use-auth'
+import { EmptyState } from '@/components/ui/empty-state'
 import { formatNaira } from '@/lib/catalog'
 
 interface Address { id: string; label: string; recipientName: string; phone: string; line1: string; city: string; state: string; instructions: string; isDefault: boolean }
@@ -78,12 +79,12 @@ export function CheckoutForm() {
   }
 
   if (loading) return <p>Loading…</p>
-  if (!cart.lines.length) return <div className="no-results"><p>Your cart is empty.</p><Link href="/products">Continue shopping</Link></div>
+  if (!cart.lines.length) return <section className="ui-card"><EmptyState icon="cart" title="Your cart is empty" text="Add a gadget first, then come back to check out." href="/products" action="Browse gadgets" /></section>
 
   const total = cart.subtotal + (fee ?? 0)
   return (
     <form className="jg-cart" onSubmit={submit}>
-      <div className="jg-form">
+      <div className="jg-form ui-card">
         {!user && <p className="jg-muted">Have an account? <Link href="/login?next=/checkout">Sign in</Link> to track this order. Or continue as a guest.</p>}
         {addresses.length > 0 && (
           <label>Saved addresses
@@ -93,13 +94,19 @@ export function CheckoutForm() {
             </select>
           </label>
         )}
+        <h2>Contact</h2>
+        <div className="ui-fields">
         <label>Full name<input required minLength={2} value={form.name} onChange={set('name')} autoComplete="name" /></label>
         <label>Email<input required type="email" value={form.email} onChange={set('email')} autoComplete="email" /></label>
         <label>Phone number<input required type="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" /></label>
-        <label>Delivery address<input required minLength={5} value={form.address} onChange={set('address')} autoComplete="street-address" /></label>
+        </div>
+        <h2>Delivery</h2>
+        <div className="ui-fields">
+        <label className="ui-wide">Delivery address<input required minLength={5} value={form.address} onChange={set('address')} autoComplete="street-address" /></label>
         <label>City<input required value={form.city} onChange={set('city')} autoComplete="address-level2" /></label>
         <label>State<input required value={form.state} onChange={set('state')} autoComplete="address-level1" /></label>
-        <label>Delivery instructions (optional)<textarea maxLength={500} value={form.instructions} onChange={set('instructions')} /></label>
+        <label className="ui-wide">Delivery instructions (optional)<textarea maxLength={500} value={form.instructions} onChange={set('instructions')} /></label>
+        </div>
       </div>
       <aside className="jg-summary">
         <h2>Review your order</h2>

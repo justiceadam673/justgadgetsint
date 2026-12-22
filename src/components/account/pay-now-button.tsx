@@ -19,7 +19,7 @@ export function PayNowButton({ orderId }: { orderId: string }) {
   }
   return (
     <div>
-      <button className="primary-button" onClick={pay} disabled={busy}>{busy ? 'Redirecting…' : 'Pay now'}</button>
+      <button className="ui-btn ui-btn-primary" onClick={pay} disabled={busy}>{busy ? 'Redirecting…' : 'Pay now'}</button>
       {error && <p role="alert" className="jg-err">{error}</p>}
     </div>
   )
