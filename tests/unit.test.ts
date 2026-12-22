@@ -135,6 +135,8 @@ test('Paystack signature: HMAC-SHA512 of raw body, constant-time compare', () =>
   assert.equal(verifyPaystackSignature(body, 'short'), false)
   const wrongKey = createHmac('sha512', 'sk_test_other').update(body).digest('hex')
   assert.equal(verifyPaystackSignature(body, wrongKey), false)
+  process.env.PAYSTACK_SECRET_KEY = ' sk_test_unit\n' // pasted with stray whitespace
+  assert.equal(verifyPaystackSignature(body, good), true)
   delete process.env.PAYSTACK_SECRET_KEY
   assert.equal(verifyPaystackSignature(body, good), false) // unconfigured => reject
 })

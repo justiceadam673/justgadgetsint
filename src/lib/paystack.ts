@@ -2,12 +2,20 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 
 const BASE = 'https://api.paystack.co'
 
+/**
+ * A pasted key can carry a space or line break. API calls still work, because
+ * fetch trims header values, but webhook signatures would never match.
+ */
+function configuredKey() {
+  return process.env.PAYSTACK_SECRET_KEY?.trim() || ''
+}
+
 export function isPaystackConfigured() {
-  return Boolean(process.env.PAYSTACK_SECRET_KEY)
+  return Boolean(configuredKey())
 }
 
 function secret() {
-  const key = process.env.PAYSTACK_SECRET_KEY
+  const key = configuredKey()
   if (!key) throw new Error('PAYSTACK_SECRET_KEY is not configured')
   return key
 }
@@ -77,7 +85,7 @@ export function verifyTransaction(reference: string) {
 
 /** Paystack signs the raw request body with HMAC-SHA512 using the secret key. */
 export function verifyPaystackSignature(rawBody: string, signature: string | null) {
-  const key = process.env.PAYSTACK_SECRET_KEY
+  const key = configuredKey()
   if (!key || !signature || !/^[a-f\d]{128}$/i.test(signature)) return false
   const expected = createHmac('sha512', key).update(rawBody).digest()
   const provided = Buffer.from(signature, 'hex')
