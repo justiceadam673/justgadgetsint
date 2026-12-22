@@ -121,6 +121,20 @@ committed. If the WhatsApp alert is not configured or Meta rejects the send,
 the chat tells the visitor that the team could not be notified; it does not
 claim the request was delivered.
 
+### Device library
+
+`src/data/devices.json` holds factory specs for about 1,260 phones and laptops.
+The assistant uses it to describe, compare and suggest devices, with or without
+an AI service. Each entry has a `source`. `src/lib/gadget-guides.ts` holds the
+general buying and care advice.
+
+The facts were collected in December 2026 from English Wikipedia
+([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)), HP product
+specification pages and the Dell Latitude 5510 manual. To correct or add a
+device, edit its line and run the tests. The assistant says so when a model is
+not in the library. Known gaps: most Infinix, all itel, vivo and realme, and
+consumer laptops such as HP Pavilion, Dell Inspiron, Lenovo IdeaPad, Acer and Asus.
+
 ### Endpoints
 
 - `GET /api/health`: checks database connectivity.

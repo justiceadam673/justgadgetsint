@@ -1,10 +1,14 @@
 import { formatNaira } from '@/lib/catalog'
-import type { AssistantContext } from '@/lib/assistant'
+import type { AssistantContext, ChatMessage } from '@/lib/assistant'
+import { answerAboutDevices } from '@/lib/device-answers'
+import { findDevices } from '@/lib/devices'
+import { buyingAdvice, deviceTypeIn, findGuide } from '@/lib/gadget-guides'
 import type { ProductResponse } from '@/lib/products'
 
 /**
  * The store's own responder. It uses no AI service, so store questions are
- * always answered. It reads live data and says so when it cannot help.
+ * always answered. It reads live data and the device library, and says so when
+ * it cannot help.
  */
 const fillerWords = new Set(
   'a an and any are at available below budget buy can cheap cheapest cost do does find for gadget gadgets get give good have help hello hey hi how i in is it item items like listed looking me much my need of on one or please price prices product products sell selling show some something stock tell than that the there thing things this to under up want what whats which with you your choose naira ngn'.split(
@@ -60,7 +64,7 @@ const orderStatusText: Record<string, string> = {
   READY_FOR_DISPATCH: 'packed and ready to ship',
 }
 
-export function answerWithoutAI(message: string, context: AssistantContext) {
+export function answerWithoutAI(message: string, context: AssistantContext, history: ChatMessage[] = []) {
   const { products, settings, shopper, supportWhatsApp } = context
   const text = message.toLowerCase()
   const contact = supportWhatsApp
@@ -95,7 +99,10 @@ export function answerWithoutAI(message: string, context: AssistantContext) {
   if (/warrant|return|refund|exchange|swap/.test(text)) {
     return say(`I don't have those terms confirmed. Please ask ${contact}.`)
   }
-  if (/battery (health|life|condition)|check.{0,20}battery/.test(text) && /how|check|good|what/.test(text)) {
+  const named = findDevices(message)
+  const namesDevice = named.mentions.length > 0 || named.unknown.length > 0
+  const batteryQuestion = namesDevice ? /battery (health|condition)/ : /battery (health|life|condition)|check.{0,20}battery/
+  if (batteryQuestion.test(text) && /how|check|good|what/.test(text)) {
     return say(
       'To check battery health:\n- iPhone: open Settings, then Battery, then Battery Health. 85% or more is good for a used phone; below 80% usually means it needs a new battery.\n- Android: look under Settings, then Battery. Some models only show it in the maker’s own app, such as Samsung Members.\nWe show battery health on our listings where it applies.',
     )
@@ -128,12 +135,47 @@ export function answerWithoutAI(message: string, context: AssistantContext) {
         .join('\n'),
     )
   }
-  if (/contact|whatsapp|call you|phone number|email|speak|human|agent/.test(text)) {
+  if (/contact|\bwhatsapp (number|line|you)|call you|phone number|email (address|you)|speak (to|with)|human|agent/.test(text)) {
     return say(`You can reach ${contact}.`)
+  }
+
+  // A listed product is a better answer than library specs when the shopper wants to buy.
+  const wantsToBuy = /how much|price|\bcost|do you (have|sell)|in stock|available|\bbuy\b/.test(text)
+  if (namesDevice && (wantsToBuy || !named.mentions.length)) {
+    const { found, exact } = searchProducts(products, message)
+    if (found.length && exact) return say('Here is what we have:', found)
+  }
+  const aboutDevice = answerAboutDevices(message, history, context)
+  if (aboutDevice) {
+    const help = !named.mentions.length && !aboutDevice.items.length && named.unknown.length ? ` You can ask ${contact}, or tell me your budget and I can suggest something else.` : ''
+    return say(aboutDevice.reply + help, aboutDevice.items)
+  }
+
+  const advice = buyingAdvice(message)
+  if (advice) {
+    const budget = readBudget(message)
+    const fits = products
+      .filter((p) => p.inStock && deviceTypeIn(`${p.category} ${p.name}`.toLowerCase()) === advice.type)
+      .filter((p) => !budget || (p.effectivePrice !== null && p.effectivePrice <= budget))
+      .slice(0, 4)
+    const kind = advice.type === 'phone' ? 'phones' : 'laptops'
+    const within = budget ? ` within ${formatNaira(budget)}` : ''
+    return say(
+      [
+        `${advice.title}:\n${advice.advice.map((line) => `- ${line}`).join('\n')}`,
+        `Models worth looking at: ${advice.examples.join(', ')}. Ask me about any of them.`,
+        fits.length
+          ? `The ${kind} we have in stock${within} are below. Compare them with the points above.`
+          : `We have no ${kind} in stock${within} right now. Ask ${contact} what is coming.`,
+      ].join('\n\n'),
+      fits,
+    )
   }
 
   const asksForAdvice =
     /\b(why|explain|compare|difference|versus|vs|better|fix|repair|won'?t|not \w+ing|problem|broken|cracked|slow|mean|worth)\b|\bhow (do|does|can|to|long|good)\b|\bwhat (is|are) (a|an|the)\b/.test(text)
+  const guide = asksForAdvice || /\bwhat\b|\bhow\b|\bis\b|\benough\b|\bneed\b|\bor\b|\bmy\b/.test(text) ? findGuide(message) : null
+  if (guide) return say(guide)
   if (!asksForAdvice) {
     const { found, budget, named, exact } = searchProducts(products, message)
     if (found.length) {
@@ -149,6 +191,6 @@ export function answerWithoutAI(message: string, context: AssistantContext) {
     )
   }
   return say(
-    `I can't answer that one right now, but ${contact} can help. I can still check products, prices, delivery and your orders.`,
+    `I can't answer that one right now, but ${contact} can help. I can tell you about a phone or laptop if you name the model, and check products, prices, delivery and your orders.`,
   )
 }

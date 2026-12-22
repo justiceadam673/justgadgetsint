@@ -33,6 +33,8 @@ import {
 } from '../src/lib/assistant'
 import { AIError, aiJson, clearPausedProviders, type AIMessage } from '../src/lib/ai'
 import { answerWithoutAI, readBudget } from '../src/lib/assistant-builtin'
+import { devices, findDevices, intelGenerations, spec, specNumber } from '../src/lib/devices'
+import { suggestedModels } from '../src/lib/gadget-guides'
 import { defaultSettings } from '../src/lib/settings'
 import type { OrderDocument } from '../src/types/order'
 import { orderStatuses } from '../src/types/order'
@@ -313,12 +315,13 @@ test('built-in responder: answers store questions from live data', () => {
   assert.deepEqual(ask('something under 350k').productSlugs, ['hp'])
   assert.equal(ask('What gadgets do you have in stock?').productSlugs.length, 2)
   assert.deepEqual(ask('do you have a PlayStation').productSlugs, [])
-  assert.match(ask('iphone 15 pro max').reply, /could not find an exact match/)
-  assert.match(ask('my phone is not charging').reply, /can't answer that one right now/)
+  assert.match(ask('iphone 15 pro max').reply, /A17 Pro[^]*do not have it listed/)
+  assert.match(ask('my phone is not charging').reply, /another cable/)
+  assert.match(ask('explain how rockets work').reply, /can't answer that one right now/)
   assert.match(ask('how much is delivery to Lagos').reply, /Lagos is ₦3,000/)
   assert.match(ask('where is my order').reply, /sign in/)
   assert.match(ask('is there a warranty').reply, /don't have those terms confirmed/)
-  assert.match(ask('why is my laptop slow').reply, /can't answer that one right now/)
+  assert.match(ask('why is my laptop slow').reply, /SSD/)
   const order = { orderNumber: 'JG-9', status: 'SHIPPED', total: 5000 } as unknown as OrderDocument
   assert.match(ask('where is my order', { shopper: { firstName: 'Ada', orders: [order] } }).reply, /JG-9: shipped/)
 })
@@ -328,4 +331,64 @@ test('built-in responder: reads budgets but not model numbers', () => {
   assert.equal(readBudget('₦450,000 phones'), 450_000)
   assert.equal(readBudget('1.2m laptop'), 1_200_000)
   assert.equal(readBudget('iphone 13'), null)
+})
+
+test('device library: entries are complete and plausible', () => {
+  assert.ok(devices.length > 1200)
+  assert.equal(new Set(devices.map((d) => d.name.toLowerCase())).size, devices.length)
+  for (const device of devices) {
+    assert.ok(device.specs.length >= 2 && device.specs.every((line) => /^[A-Z][\w ]+: \S/.test(line)), device.name)
+    assert.ok(device.year === null || (device.year >= 2006 && device.year <= 2026), device.name)
+    const { mentions, unknown } = findDevices(device.name)
+    assert.ok(mentions.length === 1 && mentions[0].options.includes(device) && !unknown.length, device.name)
+    if (device.type !== 'phone') continue
+    const battery = specNumber(device, 'Battery')
+    assert.ok(!battery || (battery >= 1500 && battery <= 9000), device.name)
+    assert.ok(specNumber(device, 'RAM') <= 24, device.name)
+  }
+  for (const name of suggestedModels) assert.ok(devices.some((d) => d.name === name), name)
+  // Spot checks of well-known models.
+  const byName = (name: string) => devices.find((d) => d.name === name)!
+  assert.match(spec(byName('iPhone 13'), 'Processor'), /A15/)
+  assert.equal(spec(byName('Samsung Galaxy S21'), 'Battery'), '4,000 mAh')
+  assert.match(spec(byName('Dell Latitude 5510'), 'RAM'), /^up to 32 GB/)
+  assert.deepEqual(intelGenerations(byName('HP EliteBook 840 G5')), [7, 8])
+})
+
+test('device library: understands how shoppers write model names', () => {
+  const names = (message: string) => findDevices(message).mentions.map((m) => m.options[0].name)
+  assert.deepEqual(names('Compare iphone13promax and s21+'), ['iPhone 13 Pro Max', 'Samsung Galaxy S21+'])
+  assert.deepEqual(names('iphone 13 or 14 pro'), ['iPhone 13', 'iPhone 14 Pro'])
+  assert.deepEqual(names('hp 840 g5 vs x1 carbon 9th gen'), ['HP EliteBook 840 G5', 'Lenovo ThinkPad X1 Carbon Gen 9'])
+  assert.deepEqual(names('m1 macbook air'), ['MacBook Air 13-inch (M1, 2020)'])
+  assert.deepEqual(names('laptop under 300k with 8gb ram'), [])
+  // A model the library lacks is never mistaken for a similar one.
+  for (const name of ['iPhone 13 Ultra', 'Infinix Note 12', 'Itel A70']) {
+    assert.deepEqual(findDevices(name), { mentions: [], unknown: [name] })
+  }
+})
+
+test('built-in responder: answers device questions from the library', () => {
+  const products = [listed({ name: 'Dell Latitude 5510 Business Laptop', slug: 'dell', brand: 'Dell', model: 'Latitude 5510', category: 'Laptop', price: 320_000 })]
+  const context: AssistantContext = {
+    products, detailed: products, settings: defaultSettings,
+    supportWhatsApp: '234800', paymentsReady: true, shopper: null, today: '2026-12-22',
+  }
+  const ask = (message: string, history: string[] = []) =>
+    answerWithoutAI(message, context, history.map((content) => ({ role: 'user' as const, content })))
+
+  const compared = ask('Compare iPhone 13 and Galaxy S21')
+  assert.match(compared.reply, /3,227 mAh[^]*4,000 mAh/)
+  assert.match(ask('what about the battery, which one is better?', ['Compare iPhone 13 and Galaxy S21']).reply, /3,227 mAh/)
+  assert.match(ask('which has the better battery?', ['Compare iPhone 13 and Galaxy S21']).reply, /3,227 mAh/)
+  assert.match(ask('iphone or android which is better', ['iphone xr']).reply, /iPhone or Android\?/)
+  assert.match(ask('Infinix Hot 40i specs').reply, /do not have the specs of the Infinix Hot 40i/)
+  assert.match(ask('macbook air').reply, /Which one do you mean/)
+
+  const dell = ask('is the Dell Latitude 5510 good for programming')
+  assert.deepEqual(dell.productSlugs, ['dell'])
+  assert.match(dell.reply, /supported by Windows 11[^]*For programming/)
+  assert.deepEqual(ask('best laptop for school under 400k').productSlugs, ['dell'])
+  assert.deepEqual(ask('best laptop for school under 100k').productSlugs, [])
+  assert.ok(ask('compare macbook pro 16-inch 2019, hp zbook 15 g6 and thinkpad e530').reply.length < 4000)
 })
