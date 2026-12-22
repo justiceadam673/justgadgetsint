@@ -130,6 +130,7 @@ function parseAssistantResponse(value: unknown): {
   reply: string
   missingProducts: string[]
   products: SuggestedProduct[]
+  notice: string
   alertStatus?: ChatMessage['alertStatus']
 } | null {
   if (!value || typeof value !== 'object') return null
@@ -149,6 +150,7 @@ function parseAssistantResponse(value: unknown): {
     products: Array.isArray(result.products)
       ? result.products.filter(isSuggestedProduct)
       : [],
+    notice: typeof result.notice === 'string' ? result.notice : '',
     alertStatus:
       result.alertStatus === 'sent' ||
       result.alertStatus === 'not_configured' ||
@@ -251,6 +253,7 @@ export default function AssistantChat() {
       ].slice(-40)
       setMessages(updatedMessages)
       persistMessages(updatedMessages)
+      setErrorMessage(result.notice)
     } catch (error) {
       console.error('Assistant chat request failed:', error)
       setErrorMessage(
@@ -424,7 +427,7 @@ export default function AssistantChat() {
           </button>
         </form>
         <p className="assistant-privacy">
-          Your chat is saved on this device. Messages are sent to OpenAI to
+          Your chat is saved on this device. Messages may be sent to an AI service to
           generate replies, along with your first name and recent orders if you
           are signed in. Unlisted product requests may also be sent to our
           team on WhatsApp.
