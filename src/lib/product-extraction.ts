@@ -1,4 +1,5 @@
-import { aiJson } from '@/lib/ai'
+import { AIError, aiJson } from '@/lib/ai'
+import { readPriceFromText, readProductFromText } from '@/lib/product-text'
 
 export interface ExtractedProductDetails {
   name: string
@@ -12,18 +13,6 @@ export interface ExtractedProductDetails {
   storage: string
   battery: string
   colour: string
-}
-
-function readPriceFromText(text: string) {
-  const labeledPrice = text.match(
-    /(?:price|cost)\s*(?::|=|is)?\s*(?:₦|NGN)?\s*([\d][\d,]*(?:\.\d{1,2})?)/i,
-  )
-  const nairaPrice = text.match(/(?:₦|NGN)\s*([\d][\d,]*(?:\.\d{1,2})?)/i)
-  const match = labeledPrice || nairaPrice
-  if (!match) return null
-
-  const amount = Number(match[1].replace(/,/g, ''))
-  return Number.isSafeInteger(amount) && amount > 0 ? amount : null
 }
 
 function cleanText(value: unknown, maximumLength: number) {
@@ -110,7 +99,14 @@ export async function extractProductDetails({
     },
     maxTokens: 3000,
     timeoutMs: 18_000,
+  }).catch((error: unknown) => {
+    if (!(error instanceof AIError)) throw error
+    console.warn(`Reading the product listing without AI. ${error.message}`)
+    return null
   })
+  if (extracted === null) {
+    return readProductFromText({ message, hasImages: imageUrls.length > 0, existingProduct })
+  }
   if (!extracted || typeof extracted !== 'object') {
     throw new Error('AI product extraction returned an invalid object')
   }
@@ -124,7 +120,7 @@ export async function extractProductDetails({
         .slice(0, 20)
     : []
   const explicitPrice = readPriceFromText(message)
-  const price = hasExplicitPrice(message)
+  const price = explicitPrice !== null || hasExplicitPrice(message)
     ? explicitPrice
     : existingProduct?.price ?? null
 

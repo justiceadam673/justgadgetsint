@@ -10,6 +10,7 @@ import {
 import { hashPassword, verifyPassword } from '../src/lib/password'
 import { allowedTransitions, canTransition, generateOrderNumber, storeTransitions } from '../src/lib/order-rules'
 import { isDataDeletionRequest, parseIntent, searchTerms } from '../src/lib/whatsapp-intents'
+import { readPriceFromText, readProductFromText } from '../src/lib/product-text'
 import { verifyPaystackSignature } from '../src/lib/paystack'
 import {
   checkoutSchema,
@@ -396,4 +397,48 @@ test('built-in responder: answers device questions from the library', () => {
   assert.deepEqual(ask('best laptop for school under 400k').productSlugs, ['dell'])
   assert.deepEqual(ask('best laptop for school under 100k').productSlugs, [])
   assert.ok(ask('compare macbook pro 16-inch 2019, hp zbook 15 g6 and thinkpad e530').reply.length < 4000)
+})
+
+test('product text: prices are read with k and m, and never cut short', () => {
+  assert.equal(readPriceFromText('Price: ₦85,000'), 85_000)
+  assert.equal(readPriceFromText('iPhone 13 ₦350k'), 350_000)
+  assert.equal(readPriceFromText('price 1.2m'), 1_200_000)
+  assert.equal(readPriceFromText('N350,000 last'), 350_000)
+  assert.equal(readPriceFromText('iPhone 13 128GB'), null)
+  assert.equal(readPriceFromText('Nokia N95'), null)
+})
+
+test('product text: a labelled listing is read without AI', () => {
+  const details = readProductFromText({
+    message: 'Name: iPhone 13 128GB\nPrice: ₦350,000\nCategory: Phones\nCondition: UK used\nDescription: Clean, with charger',
+    hasImages: false,
+  })
+  assert.deepEqual(
+    [details.name, details.price, details.category, details.condition, details.description, details.storage],
+    ['iPhone 13 128GB', 350_000, 'Phones', 'UK used', 'Clean, with charger', '128GB'],
+  )
+})
+
+test('product text: a short caption is read, and missing details are filled in later', () => {
+  const caption = readProductFromText({ message: 'iPhone 13 128GB, 350000, black, UK used', hasImages: true })
+  assert.deepEqual(
+    [caption.name, caption.price, caption.category, caption.colour, caption.condition],
+    ['iPhone 13 128GB', 350_000, 'Phone', 'black', 'UK used'],
+  )
+
+  const laptop = readProductFromText({ message: 'HP EliteBook 840 8GB RAM 256GB SSD', hasImages: true })
+  assert.deepEqual([laptop.category, laptop.storage, laptop.price], ['Laptop', '256GB SSD', null])
+  assert.equal(readProductFromText({ message: '250k', hasImages: true, existingProduct: laptop }).price, 250_000)
+
+  const unknown = readProductFromText({ message: 'Sony A6400, ₦900,000', hasImages: true })
+  assert.equal(unknown.category, '')
+  const answered = readProductFromText({ message: 'Cameras', hasImages: true, existingProduct: unknown })
+  assert.deepEqual([answered.name, answered.category, answered.price], ['Sony A6400', 'Cameras', 900_000])
+})
+
+test('product text: chat messages do not become products, and edits keep other details', () => {
+  assert.equal(readProductFromText({ message: 'good morning', hasImages: false }).name, '')
+  const existing = { name: 'iPhone 13', price: 350_000, category: 'Phone', colour: 'black' }
+  const edited = readProductFromText({ message: 'Price: ₦340,000', hasImages: true, existingProduct: existing })
+  assert.deepEqual([edited.name, edited.price, edited.category, edited.colour], ['iPhone 13', 340_000, 'Phone', 'black'])
 })
