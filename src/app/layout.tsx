@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./signed-in.css";
 import { getSiteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = {

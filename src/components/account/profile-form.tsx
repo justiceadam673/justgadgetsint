@@ -23,20 +23,30 @@ export function ProfileForm({ name, phone, email }: { name: string; phone: strin
     if (r.ok) setP({ currentPassword: '', newPassword: '' })
   }
   return (
-    <div className="jg-stack">
-      <form className="jg-form" onSubmit={save}>
-        <label>Email<input value={email} disabled /></label>
-        <label>Full name<input required minLength={2} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
-        <label>Phone<input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
-        <button className="primary-button" type="submit">Save profile</button>
-        {m1 && <p role="status" className={m1.ok ? 'jg-ok' : 'jg-err'}>{m1.text}</p>}
+    <div className="ui-stack">
+      <form className="ui-card jg-form" onSubmit={save}>
+        <h2>Personal details</h2>
+        <div className="ui-fields">
+          <label>Full name<input required minLength={2} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" /></label>
+          <label>Phone<input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} autoComplete="tel" /></label>
+          <label className="ui-wide">Email<input value={email} disabled /></label>
+        </div>
+        <div className="ui-form-foot">
+          <button className="ui-btn ui-btn-primary" type="submit">Save changes</button>
+          {m1 && <p role="status" className={m1.ok ? 'jg-ok' : 'jg-err'}>{m1.text}</p>}
+        </div>
       </form>
-      <form className="jg-form" onSubmit={changePassword}>
-        <h3>Change password</h3>
-        <PasswordField label="Current password" required value={p.currentPassword} onChange={(e) => setP({ ...p, currentPassword: e.target.value })} autoComplete="current-password" />
-        <PasswordField label="New password" required minLength={8} value={p.newPassword} onChange={(e) => setP({ ...p, newPassword: e.target.value })} autoComplete="new-password" />
-        <button className="primary-button" type="submit">Change password</button>
-        {m2 && <p role="status" className={m2.ok ? 'jg-ok' : 'jg-err'}>{m2.text}</p>}
+      <form className="ui-card jg-form" onSubmit={changePassword}>
+        <h2>Change password</h2>
+        <div className="ui-fields">
+          <PasswordField label="Current password" required value={p.currentPassword} onChange={(e) => setP({ ...p, currentPassword: e.target.value })} autoComplete="current-password" />
+          <PasswordField label="New password" required minLength={8} value={p.newPassword} onChange={(e) => setP({ ...p, newPassword: e.target.value })} autoComplete="new-password" />
+        </div>
+        <p className="jg-muted">At least 8 characters, with a letter and a number. Your other devices will be signed out.</p>
+        <div className="ui-form-foot">
+          <button className="ui-btn ui-btn-dark" type="submit">Change password</button>
+          {m2 && <p role="status" className={m2.ok ? 'jg-ok' : 'jg-err'}>{m2.text}</p>}
+        </div>
       </form>
     </div>
   )

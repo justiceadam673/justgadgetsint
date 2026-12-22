@@ -57,7 +57,9 @@ export function SiteHeader() {
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></svg>
           </button>
           <Link className="icon-button jg-desktop-only" href={user ? '/account' : '/login'} aria-label={user ? 'My account' : 'Sign in'}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></svg>
+            {user
+              ? <span className="ui-avatar ui-avatar-small" aria-hidden="true">{user.name.trim().charAt(0).toUpperCase()}</span>
+              : <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></svg>}
           </Link>
           <Link className="icon-button jg-cart-link" href="/cart" aria-label={`Shopping cart, ${cart.itemCount} items`}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 7H6.2" /><circle cx="9" cy="19" r="1.4" /><circle cx="17" cy="19" r="1.4" /></svg>

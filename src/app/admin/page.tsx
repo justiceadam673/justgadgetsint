@@ -12,23 +12,23 @@ export default async function AdminOverviewPage() {
   const o = await getOverview()
   const t = o.totals
   const cards: [string, string | number][] = [
-    ['Total products', t.totalProducts], ['Published', t.publishedProducts], ['Pending / draft', t.pendingProducts],
-    ['Total orders', t.totalOrders], ['Pending orders', t.pendingOrders], ['Paid orders', t.paidOrders],
-    ['Customers', t.totalCustomers], ['Total sales', formatNaira(t.totalSales)],
+    ['Total sales', formatNaira(t.totalSales)], ['Total orders', t.totalOrders], ['Paid orders', t.paidOrders], ['Pending orders', t.pendingOrders],
+    ['Customers', t.totalCustomers], ['Total products', t.totalProducts], ['Published', t.publishedProducts], ['Pending / draft', t.pendingProducts],
   ]
   return (
     <main className="admin-shell">
-      <header className="admin-header"><h1>Dashboard</h1></header>
+      <header className="admin-header"><h1>Overview</h1><Link className="ui-btn ui-btn-primary" href="/admin/products">Manage products</Link></header>
       <div className="jg-cards">
         {cards.map(([label, value]) => <div key={label} className="admin-panel"><small>{label}</small><strong>{value}</strong></div>)}
       </div>
+      <div className="admin-columns">
       {o.lowStock.length > 0 && (
-        <section className="admin-panel"><h2>Low stock</h2>
+        <section className="admin-panel ui-wide"><h2>Low stock</h2>
           <ul className="jg-list">{o.lowStock.map((p) => <li key={p.id}><span>{p.name}</span><strong>{p.stockQuantity} left</strong></li>)}</ul>
-          <Link href="/admin/inventory">Manage inventory →</Link>
+          <Link className="ui-link" href="/admin/inventory">Manage inventory →</Link>
         </section>
       )}
-      <section className="admin-panel"><h2>Recent orders</h2>
+      <section className="admin-panel ui-wide"><h2>Recent orders</h2>
         {o.recentOrders.length ? (
           <ul className="jg-list">{o.recentOrders.map((r) => (
             <li key={r.id}><Link href={`/admin/orders/${r.id}`}>{r.orderNumber}</Link><span>{r.customer}</span><span>{formatNaira(r.total)}</span><span>{r.channel}</span><StatusBadge status={r.status} /><StatusBadge status={r.paymentStatus} /></li>
@@ -44,8 +44,9 @@ export default async function AdminOverviewPage() {
         {o.recentProducts.length ? (
           <ul className="jg-list">{o.recentProducts.map((p) => <li key={p.id}><span>{p.name || 'Unnamed'}</span><span>{p.source}</span><StatusBadge status={p.status.toUpperCase()} /></li>)}</ul>
         ) : <p>No products yet.</p>}
-        <Link href="/admin/products">Manage products →</Link>
+        <Link className="ui-link" href="/admin/products">All products →</Link>
       </section>
+      </div>
     </main>
   )
 }

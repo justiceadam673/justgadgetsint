@@ -7,10 +7,11 @@ export const metadata = { title: 'Admin | JUSTGadget', robots: { index: false, f
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   // Navigation only appears for authenticated admins; every API route still enforces access itself.
   const isAdmin = await isAdminRequestContext()
+  if (!isAdmin) return children
   return (
-    <>
-      {isAdmin && <AdminNav />}
+    <div className="admin-frame">
+      <AdminNav />
       {children}
-    </>
+    </div>
   )
 }

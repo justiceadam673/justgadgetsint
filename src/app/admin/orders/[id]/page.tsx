@@ -42,10 +42,10 @@ export default function AdminOrderPage({ params }: { params: Promise<{ id: strin
 
   return (
     <main className="admin-shell">
-      <header className="admin-header"><h1>Order {order.orderNumber}</h1><Link href="/admin/orders">← All orders</Link></header>
+      <header className="admin-header"><h1>Order {order.orderNumber}</h1><Link className="ui-link" href="/admin/orders">← All orders</Link></header>
       <section className="admin-panel">
         <p><StatusBadge status={order.status} /> <StatusBadge status={order.paymentStatus} /> · {order.channel} · stock: {order.stockState.toLowerCase()}</p>
-        {order.status === 'CANCELLED' && order.paymentStatus === 'PAID' && <p className="jg-err" role="alert">Paid but cancelled — a refund is required.</p>}
+        {order.status === 'CANCELLED' && order.paymentStatus === 'PAID' && <p className="jg-err" role="alert">Paid but cancelled: a refund is required.</p>}
         <p>Placed {new Date(order.createdAt).toLocaleString('en-NG')}</p>
         <h2>Customer</h2><p>{order.customer.name} · {order.customer.email} · {order.customer.phone}</p>
         <h2>Delivery</h2><p>{order.delivery.recipientName}, {order.delivery.address}, {order.delivery.city}, {order.delivery.state} · {order.delivery.phone}{order.delivery.instructions ? ` · “${order.delivery.instructions}”` : ''}</p>

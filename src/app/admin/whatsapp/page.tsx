@@ -65,22 +65,12 @@ export default function WhatsAppSettingsPage() {
     <main className="admin-shell">
       <header className="admin-header">
         <div>
-          <Link className="brand" href="/">JUSTGadget</Link>
-          <p>WhatsApp integration settings</p>
-        </div>
-        <div className="admin-header-actions">
-          <Link className="admin-secondary-button" href="/admin">Product dashboard</Link>
-          <Link className="admin-secondary-button" href="/products">View store</Link>
+          <h1>WhatsApp</h1>
+          <p>Messages from your authorized number can create product drafts for you to review.</p>
         </div>
       </header>
 
       <section className="admin-panel">
-        <p className="section-kicker">Integration</p>
-        <h1>WhatsApp Business</h1>
-        <p className="catalog-intro">
-          Messages from your authorized WhatsApp number can create product drafts
-          for review in the dashboard.
-        </p>
         {error && <p className="admin-error" role="alert">{error}</p>}
 
         {status && (
