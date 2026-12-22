@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
+import { forgetUser } from '@/hooks/use-auth'
 import { useCurrentInView } from '@/hooks/use-current-in-view'
 import { Icon, type IconName } from '@/components/ui/icon'
 
@@ -18,6 +19,7 @@ export function AdminNav() {
   async function signOut() {
     // An admin can be signed in with the admin password, a staff account, or both.
     await Promise.all([fetch('/api/admin/session', { method: 'DELETE' }), fetch('/api/auth/logout', { method: 'POST' })])
+    forgetUser()
     router.push('/admin/login')
     router.refresh()
   }

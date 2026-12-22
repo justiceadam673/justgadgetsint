@@ -8,3 +8,8 @@ export function formatDate(value: Date | string) {
 export function formatDateTime(value: Date | string) {
   return new Date(value).toLocaleString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone })
 }
+
+export function storeGreeting(now = new Date()) {
+  const hour = Number(now.toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone }))
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+}

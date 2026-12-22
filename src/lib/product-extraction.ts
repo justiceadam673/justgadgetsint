@@ -1,3 +1,5 @@
+import { openAIJson } from '@/lib/openai'
+
 export interface ExtractedProductDetails {
   name: string
   description: string
@@ -43,9 +45,6 @@ export async function extractProductDetails({
   imageUrls: string[]
   existingProduct?: Partial<ExtractedProductDetails>
 }): Promise<ExtractedProductDetails> {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) throw new Error('Missing OPENAI_API_KEY')
-
   const context = existingProduct
     ? `Existing listing details to preserve unless the latest message corrects them: ${JSON.stringify(existingProduct)}`
     : 'There is no existing product listing.'
@@ -67,97 +66,51 @@ export async function extractProductDetails({
     })),
   ]
 
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
-      messages: [
-        {
-          role: 'system',
-          content:
-            'You prepare factual product listings for JUSTGadget in Nigeria. Output only the requested structured JSON. Never invent or estimate a price. Never invent specifications, condition, brand, or stock status.',
-        },
-        { role: 'user', content: userContent },
-      ],
-      response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'justgadget_product_extraction',
-          strict: true,
-          schema: {
-            type: 'object',
-            properties: {
-              name: { type: 'string' },
-              description: { type: 'string' },
-              price: {
-                anyOf: [{ type: 'integer' }, { type: 'null' }],
-              },
-              category: { type: 'string' },
-              condition: { type: 'string' },
-              brand: { type: 'string' },
-              sku: { type: 'string' },
-              tags: { type: 'array', items: { type: 'string' } },
-              storage: { type: 'string' },
-              battery: { type: 'string' },
-              colour: { type: 'string' },
-            },
-            required: [
-              'name',
-              'description',
-              'price',
-              'category',
-              'condition',
-              'brand',
-              'sku',
-              'tags',
-              'storage',
-              'battery',
-              'colour',
-            ],
-            additionalProperties: false,
-          },
-        },
+  const extracted = await openAIJson({
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You prepare factual product listings for JUSTGadget in Nigeria. Output only the requested structured JSON. Never invent or estimate a price. Never invent specifications, condition, brand, or stock status.',
       },
-      max_tokens: 700,
-      temperature: 0.1,
-    }),
-    signal: AbortSignal.timeout(18_000),
+      { role: 'user', content: userContent },
+    ],
+    schemaName: 'justgadget_product_extraction',
+    schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        description: { type: 'string' },
+        price: {
+          anyOf: [{ type: 'integer' }, { type: 'null' }],
+        },
+        category: { type: 'string' },
+        condition: { type: 'string' },
+        brand: { type: 'string' },
+        sku: { type: 'string' },
+        tags: { type: 'array', items: { type: 'string' } },
+        storage: { type: 'string' },
+        battery: { type: 'string' },
+        colour: { type: 'string' },
+      },
+      required: [
+        'name',
+        'description',
+        'price',
+        'category',
+        'condition',
+        'brand',
+        'sku',
+        'tags',
+        'storage',
+        'battery',
+        'colour',
+      ],
+      additionalProperties: false,
+    },
+    maxTokens: 3000,
+    timeoutMs: 18_000,
   })
-
-  if (!response.ok) {
-    console.error(`OpenAI product extraction failed with status ${response.status}`)
-    throw new Error('AI product extraction failed')
-  }
-
-  const data: unknown = await response.json()
-  const content =
-    data &&
-    typeof data === 'object' &&
-    'choices' in data &&
-    Array.isArray(data.choices) &&
-    data.choices[0] &&
-    typeof data.choices[0] === 'object' &&
-    'message' in data.choices[0] &&
-    data.choices[0].message &&
-    typeof data.choices[0].message === 'object' &&
-    'content' in data.choices[0].message
-      ? data.choices[0].message.content
-      : null
-
-  if (typeof content !== 'string') {
-    throw new Error('AI product extraction returned no structured content')
-  }
-
-  let extracted: unknown
-  try {
-    extracted = JSON.parse(content)
-  } catch {
-    throw new Error('AI product extraction returned invalid JSON')
-  }
   if (!extracted || typeof extracted !== 'object') {
     throw new Error('AI product extraction returned an invalid object')
   }

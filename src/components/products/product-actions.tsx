@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { flyToCart } from '@/components/motion/effects'
 import { addToCartRequest } from '@/hooks/use-cart'
 import { useAuth } from '@/hooks/use-auth'
 
@@ -25,7 +26,10 @@ export function ProductActions({ productId, inStock, stockRemaining, whatsappHre
     try {
       await addToCartRequest(productId, quantity)
       if (buyNow) router.push('/checkout')
-      else setMessage({ ok: true, text: 'Added to your cart.' })
+      else {
+        flyToCart(document.querySelector('.detail-image'))
+        setMessage({ ok: true, text: 'Added to your cart.' })
+      }
     } catch (error) {
       setMessage({ ok: false, text: error instanceof Error ? error.message : 'Could not add to cart' })
     } finally {

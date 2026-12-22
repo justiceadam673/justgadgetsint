@@ -4,7 +4,7 @@ import AssistantChat from '@/components/assistant-chat'
 export const metadata: Metadata = {
   title: 'JUSTGadget Assistant | Product Help',
   description:
-    'Ask the JUSTGadget shopping assistant about listed products or request a gadget.',
+    'Ask the JUSTGadget assistant about phones, laptops, gadgets, stock, prices and your orders.',
 }
 
 export default function AssistantPage() {
