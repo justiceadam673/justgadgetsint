@@ -37,9 +37,15 @@ export function isReasoningModel(model: string) {
   return /^(gpt-([5-9]|\d{2,})|o\d)/.test(model) && !model.includes('chat')
 }
 
+const noCreditCodes = new Set([
+  'credit_balance_exhausted',
+  'insufficient_quota',
+  'billing_hard_limit_reached',
+])
+
 export function classifyFailure(status: number, code: string): OpenAIFailure {
   if (status === 401) return 'invalid_key'
-  if (code === 'insufficient_quota' || code === 'billing_hard_limit_reached') return 'no_credit'
+  if (noCreditCodes.has(code)) return 'no_credit'
   if (status === 429) return 'rate_limited'
   if (status >= 500) return 'unavailable'
   return 'request_rejected'
