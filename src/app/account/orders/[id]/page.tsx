@@ -1,7 +1,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { OrderProgress } from '@/components/account/order-progress'
+import { OrderConfirmations } from '@/components/account/order-confirmations'
 import { PayNowButton } from '@/components/account/pay-now-button'
 import { Icon } from '@/components/ui/icon'
 import { PageHeading } from '@/components/ui/page-heading'
@@ -33,7 +33,7 @@ export default async function OrderPage({ params }: Props) {
       <section className="ui-card">
         {closed
           ? <p>{order.status === 'CANCELLED' ? 'This order was cancelled.' : 'This order was refunded.'} <Link className="ui-link" href="/support">Contact support</Link> if you have a question about it.</p>
-          : <OrderProgress status={order.status} />}
+          : <OrderConfirmations orderId={order.id} status={order.status} shippedAt={order.shippedAt} receivedAt={order.receivedAt} />}
         {canPay && (
           <div className="order-pay">
             <p><strong>Payment needed</strong>Pay {formatNaira(order.total)} to confirm this order.</p>
@@ -76,14 +76,6 @@ export default async function OrderPage({ params }: Props) {
           <section className="ui-card">
             <div className="ui-card-head"><h2>Payment</h2><StatusBadge status={order.paymentStatus} /></div>
             <p>{order.paidAt ? `Paid ${formatDateTime(order.paidAt)} with Paystack.` : 'Payments are handled securely by Paystack.'}</p>
-          </section>
-          <section className="ui-card">
-            <div className="ui-card-head"><h2>History</h2></div>
-            <ol className="order-history">
-              {order.timeline.map((t, i) => (
-                <li key={i}><strong>{t.status.replace(/_/g, ' ').toLowerCase()}</strong><small>{formatDateTime(t.at)}</small></li>
-              ))}
-            </ol>
           </section>
         </div>
       </div>

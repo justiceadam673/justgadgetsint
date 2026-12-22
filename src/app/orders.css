@@ -1,0 +1,13 @@
+/* Shipped and received confirmations on an order. */
+.order-confirms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.order-confirms li { display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; }
+.order-confirms li.done { border-color: #b9dcc4; background: #f2faf4; }
+.order-confirms strong, .order-confirms small { display: block; }
+.order-confirms small { margin-top: 2px; color: var(--muted); font-size: 14px; }
+.order-confirm-mark { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 2px dashed #c9c6bd; border-radius: 50%; }
+.done .order-confirm-mark { border: 0; background: #1a7a3a; color: #fff; }
+.done .order-confirm-mark .ui-icon { width: 17px; height: 17px; }
+.receipt-page { max-width: 640px; margin: 0 auto; padding: 40px 20px 96px; display: grid; gap: 20px; }
+.receipt-page ul.receipt-items { margin: 0 0 20px; padding: 0; list-style: none; color: var(--muted); }
+.order-receipt-link { overflow-wrap: anywhere; text-decoration: underline; }
+@media (max-width: 560px) { .order-confirms { grid-template-columns: 1fr; } }

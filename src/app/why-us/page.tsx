@@ -16,7 +16,7 @@ export default function WhyUsPage() {
           <div><h3>IMEI verification</h3><p>Phones are checked so you are not buying a blocked or mismatched device.</p></div>
           <div><h3>After-sales support</h3><p>Reach us on WhatsApp or through the assistant whenever you need help.</p></div>
           <div><h3>Secure checkout</h3><p>Payments run through Paystack. Orders are only confirmed after the payment is verified with Paystack.</p></div>
-          <div><h3>Order tracking</h3><p>Sign in to follow each order from payment through delivery.</p></div>
+          <div><h3>Confirmed on both sides</h3><p>We confirm when your order ships, and you confirm when it reaches you.</p></div>
         </div>
       </section>
       <SiteFooter />

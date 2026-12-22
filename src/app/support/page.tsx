@@ -21,7 +21,7 @@ export default async function SupportPage() {
         <div className="jg-why-grid">
           {link && <div><h3>WhatsApp</h3><p>Ask about a product, availability or an order.</p><a className="primary-button" href={link} target="_blank" rel="noreferrer">Chat with us</a></div>}
           <div><h3>Shopping assistant</h3><p>Describe what you need and get matched with products in stock.</p><Link className="primary-button" href="/assistant">Open assistant</Link></div>
-          <div><h3>Your orders</h3><p>Track payments and delivery from your account.</p><Link className="primary-button" href="/account/orders">View orders</Link></div>
+          <div><h3>Your orders</h3><p>See your orders, and confirm when one reaches you.</p><Link className="primary-button" href="/account/orders">View orders</Link></div>
           {settings?.supportEmail && <div><h3>Email</h3><p><a href={`mailto:${settings.supportEmail}`}>{settings.supportEmail}</a></p></div>}
         </div>
       </section>

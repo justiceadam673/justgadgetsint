@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { use, useState } from 'react'
 import { adminRequest, useAdminData } from '@/components/admin/use-admin-data'
 import { formatNaira } from '@/lib/catalog'
-import { StatusBadge } from '@/components/ui/status-badge'
-import { allowedTransitions } from '@/lib/order-rules'
+import { StatusBadge, statusLabel } from '@/components/ui/status-badge'
+import { storeTransitions } from '@/lib/order-rules'
 import type { OrderStatus } from '@/types/order'
+import '@/app/orders.css'
 
 interface Detail {
   id: string; orderNumber: string; channel: string; customer: { name: string; email: string; phone: string }
@@ -14,6 +15,7 @@ interface Detail {
   subtotal: number; deliveryFee: number; discount: number; total: number; paymentStatus: string; paymentReference: string | null
   status: OrderStatus; stockState: string
   delivery: { recipientName: string; phone: string; address: string; city: string; state: string; instructions: string }
+  shippedAt: string | null; receivedAt: string | null; receiptToken: string | null
   internalNotes: { at: string; by: string; note: string }[]
   statusHistory: { status: string; at: string; by: string; note?: string }[]
   payments: { reference: string; amount: number; status: string; channel: string | null; gatewayResponse: string | null; paidAt: string | null }[]
@@ -38,7 +40,8 @@ export default function AdminOrderPage({ params }: { params: Promise<{ id: strin
 
   if (error) return <main className="admin-shell"><p className="admin-error" role="alert">{error}</p></main>
   if (!order) return <main className="admin-shell"><p>Loading…</p></main>
-  const next = allowedTransitions[order.status].filter((s) => s !== 'PENDING' && s !== 'AWAITING_PAYMENT')
+  const next = storeTransitions(order.status)
+  const receiptLink = order.receiptToken && order.status === 'SHIPPED' ? `${window.location.origin}/received/${order.receiptToken}` : ''
 
   return (
     <main className="admin-shell">
@@ -55,18 +58,22 @@ export default function AdminOrderPage({ params }: { params: Promise<{ id: strin
       </section>
 
       <section className="admin-panel">
-        <h2>Update status</h2>
+        <h2>Confirmations</h2>
+        <p>You: {order.shippedAt ? `shipped ${new Date(order.shippedAt).toLocaleString('en-NG')}` : 'not shipped yet'}<br />Buyer: {order.receivedAt ? `received ${new Date(order.receivedAt).toLocaleString('en-NG')}` : 'not confirmed yet'}</p>
+        {receiptLink && (
+          <p>This buyer has no account, so they confirm with this link. Send it to them if they did not get it:<br /><a className="order-receipt-link" href={receiptLink} target="_blank" rel="noreferrer">{receiptLink}</a></p>
+        )}
         <div className="admin-product-actions">
           {next.map((s) => (
             <button key={s} className={s === 'CANCELLED' || s === 'REFUNDED' ? 'admin-danger-button' : 'admin-action-button'} disabled={busy}
-              onClick={() => act({ action: 'status', status: s }, s === 'CANCELLED' ? 'Cancel this order? Stock will be restored if goods have not shipped.' : s === 'REFUNDED' ? 'Mark as refunded? Issue the actual refund from your Paystack dashboard first.' : undefined)}>
-              Mark {s.replace(/_/g, ' ').toLowerCase()}
+              onClick={() => act({ action: 'status', status: s }, s === 'SHIPPED' ? 'Mark this order as shipped? The buyer will be asked to confirm when they receive it. You cannot undo this.' : s === 'CANCELLED' ? 'Cancel this order? Stock will be restored if goods have not shipped.' : s === 'REFUNDED' ? 'Mark as refunded? Issue the actual refund from your Paystack dashboard first.' : undefined)}>
+              Mark as {statusLabel(s)}
             </button>
           ))}
           {!next.length && <span>No further actions (final state).</span>}
           {order.paymentReference && order.paymentStatus !== 'PAID' && <button className="admin-secondary-button" disabled={busy} onClick={() => act({ action: 'reverify' })}>Re-verify payment with Paystack</button>}
         </div>
-        <p className="jg-muted">Orders become PAID only through verified Paystack payments. Refunds are recorded here after you issue them in Paystack.</p>
+        <p className="jg-muted">Orders become paid only through verified Paystack payments, and received only when the buyer confirms. Refunds are recorded here after you issue them in Paystack.</p>
         {msg && <p className="admin-error" role="alert">{msg}</p>}
       </section>
 

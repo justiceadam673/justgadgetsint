@@ -162,6 +162,8 @@ export function buildSystemPrompt(context: AssistantContext) {
     payment: context.paymentsReady
       ? 'Paystack only. An order is confirmed after Paystack verifies the payment.'
       : 'Online payment through Paystack is not switched on yet, so the shopper should contact the team to buy.',
+    orderUpdates:
+      'There is no delivery tracking. The store marks an order SHIPPED when it is sent, and the buyer confirms receipt on the order page (or by the private link they were sent if they have no account), which marks it DELIVERED, shown as received. PROCESSING and READY_FOR_DISPATCH mean paid and not shipped yet.',
     unpaidOrders: `Stock is held for ${settings.reservationMinutes} minutes while an order is unpaid.`,
     deliveryFeeNaira: settings.defaultDeliveryFee || 'not set; the final fee is shown at checkout',
     deliveryFeeByStateNaira: Object.keys(settings.stateDeliveryFees).length

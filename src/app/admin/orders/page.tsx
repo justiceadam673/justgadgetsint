@@ -4,8 +4,10 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { useAdminData } from '@/components/admin/use-admin-data'
 import { formatNaira } from '@/lib/catalog'
-import { StatusBadge } from '@/components/ui/status-badge'
-import { orderStatuses, paymentStatuses } from '@/types/order'
+import { StatusBadge, statusLabel } from '@/components/ui/status-badge'
+import { paymentStatuses } from '@/types/order'
+
+const filters: [string, string][] = [['PAID', 'To ship'], ['SHIPPED', 'Shipped, waiting for buyer'], ['DELIVERED', 'Received'], ['AWAITING_PAYMENT', 'Awaiting payment'], ['CANCELLED', 'Cancelled'], ['REFUNDED', 'Refunded']]
 
 interface Row { id: string; orderNumber: string; customer: { name: string; email: string; phone: string }; total: number; status: string; paymentStatus: string; paymentReference: string | null; channel: string; itemCount: number; createdAt: string }
 
@@ -26,8 +28,8 @@ export default function AdminOrdersPage() {
       <section className="admin-panel">
         <div className="admin-filters">
           <input placeholder="Search order #, name, email, phone, reference" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} />
-          <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}><option value="">All fulfilment statuses</option>{orderStatuses.map((s) => <option key={s}>{s}</option>)}</select>
-          <select value={payment} onChange={(e) => { setPayment(e.target.value); setPage(1) }}><option value="">All payment statuses</option>{paymentStatuses.map((s) => <option key={s}>{s}</option>)}</select>
+          <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}><option value="">All orders</option>{filters.map(([s, label]) => <option key={s} value={s}>{label}</option>)}</select>
+          <select value={payment} onChange={(e) => { setPayment(e.target.value); setPage(1) }}><option value="">All payment statuses</option>{paymentStatuses.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}</select>
         </div>
         {error && <p className="admin-error" role="alert">{error}</p>}
         {loading && !data ? <p>Loading…</p> : (

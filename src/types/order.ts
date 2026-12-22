@@ -1,5 +1,9 @@
 import type { ObjectId } from 'mongodb'
 
+/**
+ * SHIPPED is set by the store, DELIVERED only by the buyer confirming receipt (shown as "received").
+ * PROCESSING and READY_FOR_DISPATCH are no longer set; older orders may still hold them.
+ */
 export const orderStatuses = [
   'PENDING',
   'AWAITING_PAYMENT',
@@ -71,6 +75,7 @@ export interface OrderDocument {
   statusHistory: { status: OrderStatus; at: Date; by: string; note?: string }[]
   whatsappNumber?: string
   accessToken: string // hashed; lets guests view their order after payment
+  receiptToken?: string // set on shipping for buyers without an account; lets them confirm receipt by link
   paidAt?: Date
   cancelledAt?: Date
   refundedAt?: Date

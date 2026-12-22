@@ -21,7 +21,7 @@ export function SiteFooter({ whatsapp }: { whatsapp?: string }) {
         <div>
           <h3>Account</h3>
           <Link href="/account">My account</Link>
-          <Link href="/account/orders">Order tracking</Link>
+          <Link href="/account/orders">My orders</Link>
           <Link href="/account/wishlist">Wishlist</Link>
         </div>
         <div>

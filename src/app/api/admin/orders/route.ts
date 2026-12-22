@@ -3,6 +3,7 @@ import { adminGate } from '@/lib/auth'
 import { errorResponse, json } from '@/lib/api'
 import { col } from '@/lib/collections'
 import { escapeRegex } from '@/lib/admin-data'
+import { awaitingShipment } from '@/lib/order-rules'
 import { orderStatuses, paymentStatuses, type OrderDocument } from '@/types/order'
 
 export const runtime = 'nodejs'
@@ -18,7 +19,8 @@ export async function GET(request: Request) {
     const page = Math.max(1, Number(url.searchParams.get('page') || 1) || 1)
     const limit = 25
     const filter: Filter<OrderDocument> = {}
-    if (status && (orderStatuses as readonly string[]).includes(status)) filter.status = status as OrderDocument['status']
+    if (status === 'PAID') filter.status = { $in: awaitingShipment }
+    else if (status && (orderStatuses as readonly string[]).includes(status)) filter.status = status as OrderDocument['status']
     if (payment && (paymentStatuses as readonly string[]).includes(payment)) filter.paymentStatus = payment as OrderDocument['paymentStatus']
     if (q) {
       const re = new RegExp(escapeRegex(q), 'i')

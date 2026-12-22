@@ -9,11 +9,11 @@ export default async function OrdersPage() {
   const orders = await listOrdersForUser(user._id)
   return (
     <>
-      <PageHeading title="Orders" text="Track deliveries and look back at what you have bought." />
+      <PageHeading title="Orders" text="See what you have bought, and confirm when an order reaches you." />
       <section className="ui-card">
         {orders.length
           ? <div className="order-rows">{orders.map((o) => <OrderRow key={o._id.toHexString()} order={o} />)}</div>
-          : <EmptyState icon="box" title="No orders yet" text="When you buy something, you can follow it here from payment to delivery." href="/products" action="Start shopping" />}
+          : <EmptyState icon="box" title="No orders yet" text="When you buy something, it will show up here." href="/products" action="Start shopping" />}
       </section>
     </>
   )

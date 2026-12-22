@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { ApiError, errorResponse, json, readJson } from '@/lib/api'
+import { ApiError, clientIp, errorResponse, json, readJson } from '@/lib/api'
 import { assertSameOrigin, getSessionUser } from '@/lib/auth'
-import { customerOrderView, getOrderForUser, getOrderByAccessToken, transitionOrder } from '@/lib/orders'
+import { confirmReceived, customerOrderView, getOrderForUser, getOrderByAccessToken, getOrderByReceiptToken, transitionOrder } from '@/lib/orders'
+import { rateLimit } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 type Ctx = { params: Promise<{ id: string }> }
@@ -21,16 +22,32 @@ export async function GET(request: Request, ctx: Ctx) {
   }
 }
 
-/** Customers may cancel only their own order, and only before payment. */
+const body = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('cancel') }),
+  z.object({ action: z.literal('received'), token: z.string().max(100).optional() }),
+])
+
+/** Customers may cancel their own order before payment, and confirm receipt once it has shipped. */
 export async function POST(request: Request, ctx: Ctx) {
   try {
     assertSameOrigin(request)
     const { id } = await ctx.params
-    await readJson(request, z.object({ action: z.literal('cancel') }))
+    const input = await readJson(request, body)
+    if (input.action === 'received' && input.token) {
+      await rateLimit('order-received', clientIp(request), 20, 600)
+      const shipped = await getOrderByReceiptToken(input.token)
+      if (!shipped || shipped._id.toHexString() !== id) throw new ApiError(404, 'Order not found')
+      await confirmReceived(shipped, 'buyer (by link)')
+      return json({ ok: true })
+    }
     const user = await getSessionUser()
     if (!user) throw new ApiError(401, 'Please sign in')
     const order = await getOrderForUser(id, user._id)
     if (!order) throw new ApiError(404, 'Order not found')
+    if (input.action === 'received') {
+      const received = await confirmReceived(order, `customer:${user.email}`)
+      return json({ order: customerOrderView(received) })
+    }
     if (order.paymentStatus === 'PAID' || !['PENDING', 'AWAITING_PAYMENT'].includes(order.status)) {
       throw new ApiError(409, 'This order can no longer be cancelled online. Please contact support.')
     }

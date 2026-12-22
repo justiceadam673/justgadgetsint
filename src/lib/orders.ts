@@ -149,7 +149,6 @@ export async function createOrder(input: CreateOrderInput) {
 }
 
 const eventForStatus: Partial<Record<OrderStatus, OrderEvent>> = {
-  PROCESSING: 'PROCESSING',
   SHIPPED: 'SHIPPED',
   DELIVERED: 'DELIVERED',
   CANCELLED: 'CANCELLED',
@@ -180,8 +179,11 @@ export async function transitionOrder(
   }
 
   const now = new Date()
-  const extra: Record<string, Date> =
-    to === 'CANCELLED' ? { cancelledAt: now } : to === 'REFUNDED' ? { refundedAt: now } : {}
+  const extra: Partial<OrderDocument> =
+    to === 'CANCELLED' ? { cancelledAt: now }
+    : to === 'REFUNDED' ? { refundedAt: now }
+    : to === 'SHIPPED' && !current.userId ? { receiptToken: newToken() }
+    : {}
   const updated = await orders.findOneAndUpdate(
     { _id: orderId, status: current.status } as Filter<OrderDocument>,
     {
@@ -230,6 +232,27 @@ export async function getOrderForUser(orderId: string, userId: ObjectId) {
   return (await col<OrderDocument>('orders')).findOne({ _id: new ObjectId(orderId), userId })
 }
 
+/** Buyers without an account reach their shipped order through the secret link they were sent. */
+export async function getOrderByReceiptToken(token: string) {
+  if (token.length < 20 || token.length > 100) return null
+  return (await col<OrderDocument>('orders')).findOne({ receiptToken: token })
+}
+
+/** The buyer says the goods arrived. Confirming twice is harmless. */
+export async function confirmReceived(order: OrderDocument, actor: string) {
+  if (order.status === 'DELIVERED') return order
+  if (order.status !== 'SHIPPED') {
+    throw new ApiError(409, 'You can confirm this order once it has been shipped')
+  }
+  return transitionOrder(order._id, 'DELIVERED', actor)
+}
+
+/** When the store and the buyer each gave their confirmation, if they have. */
+export function orderConfirmations(order: Pick<OrderDocument, 'statusHistory'>) {
+  const at = (status: OrderStatus) => order.statusHistory.findLast((h) => h.status === status)?.at.toISOString() ?? null
+  return { shippedAt: at('SHIPPED'), receivedAt: at('DELIVERED') }
+}
+
 export async function listOrdersForUser(userId: ObjectId, limit = 50) {
   return (await col<OrderDocument>('orders'))
     .find({ userId })
@@ -267,7 +290,7 @@ export function customerOrderView(order: OrderDocument) {
     total: order.total,
     delivery: order.delivery,
     customer: order.customer,
-    timeline: order.statusHistory.map((h) => ({ status: h.status, at: h.at.toISOString() })),
+    ...orderConfirmations(order),
     createdAt: order.createdAt.toISOString(),
     paidAt: order.paidAt?.toISOString() ?? null,
   }
