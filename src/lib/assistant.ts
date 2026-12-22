@@ -1,3 +1,4 @@
+import type { Device } from '@/lib/devices'
 import type { ProductResponse } from '@/lib/products'
 import type { StoreSettings } from '@/lib/settings'
 import type { OrderDocument } from '@/types/order'
@@ -137,6 +138,8 @@ function orderSummary(order: OrderDocument) {
 export interface AssistantContext {
   products: ProductResponse[]
   detailed: ProductResponse[]
+  /** Library specs of the devices named in the chat. */
+  devices?: Device[]
   settings: StoreSettings
   supportWhatsApp: string
   paymentsReady: boolean
@@ -210,6 +213,9 @@ export function buildSystemPrompt(context: AssistantContext) {
     products.length > detailed.length
       ? `OTHER LISTED PRODUCTS: ${JSON.stringify(products.filter((p) => !detailedSlugs.has(p.slug)).map(productSummary))}`
       : 'There are no other listed products.',
+    context.devices?.length
+      ? `DEVICE LIBRARY (factory specs of models named in this chat; prefer these to memory): ${JSON.stringify(context.devices.map(({ name, year, specs }) => ({ name, year, specs })))}`
+      : '',
   ].join('\n')
 }
 

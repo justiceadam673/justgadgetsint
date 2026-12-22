@@ -10,6 +10,7 @@ import {
 } from '@/lib/assistant'
 import { answerWithoutAI } from '@/lib/assistant-builtin'
 import { getAssistantCatalog } from '@/lib/assistant-catalog'
+import { findDevices } from '@/lib/devices'
 import { assertSameOrigin, getSessionUser, isAdminRequestContext } from '@/lib/auth'
 import { listOrdersForUser } from '@/lib/orders'
 import { isPaystackConfigured } from '@/lib/paystack'
@@ -136,6 +137,7 @@ export async function POST(request: Request) {
   const context: AssistantContext = {
     products,
     detailed: pickDetailedProducts(products, chatText),
+    devices: findDevices(chatText).mentions.flatMap((mention) => mention.options.slice(0, 4)).slice(0, 8),
     settings,
     supportWhatsApp,
     paymentsReady: isPaystackConfigured(),
@@ -165,7 +167,7 @@ export async function POST(request: Request) {
     console.error('Assistant used the built-in responder:', error)
     if (await safely(isAdminRequestContext, false)) notice = ownerNotice(error)
   }
-  answer ??= readReply(answerWithoutAI(parsed.message, context), products)
+  answer ??= readReply(answerWithoutAI(parsed.message, context, parsed.history), products)
   if (!answer) return errorResponse('The assistant is unavailable right now. Please try again shortly.', 502)
 
   const alertStatus = answer.missingProducts.length
