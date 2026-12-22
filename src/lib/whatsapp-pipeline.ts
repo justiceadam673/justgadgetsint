@@ -80,6 +80,7 @@ function listingReply(product: ProductDocument) {
       `Product: ${product.name || 'Please add a product name'}`,
       `Price: ${priceLabel(product.price)}`,
       `Category: ${product.category || 'Please add a category'}`,
+      ...(product.trackInventory ? [`In stock: ${product.stockQuantity ?? 0}`] : []),
       `Photos: ${product.images.length}`,
       '',
       'Send more photos to add them, or reply APPROVE to publish, EDIT to send corrections, or CANCEL to discard.',
@@ -231,6 +232,7 @@ async function persistListing({
     storage: details.storage,
     battery: details.battery,
     colour: details.colour,
+    ...(details.stock ? { stockQuantity: details.stock, trackInventory: true } : {}),
     status,
     source: 'whatsapp',
     whatsappSender: sender,
@@ -267,7 +269,17 @@ async function persistListing({
     product._id,
     status === 'pending' ? 'awaiting_review' : 'awaiting_details',
   )
-  await sendWhatsAppText(sender, [listingReply(product), note].filter(Boolean).join('\n\n'))
+  await sendWhatsAppText(sender, [listingReply(product), pricesNote(details), note].filter(Boolean).join('\n\n'))
+}
+
+function pricesNote(details: ExtractedProductDetails) {
+  if (!details.priceOptions) return ''
+  const [listed] = details.priceOptions
+  return [
+    'I found more than one price:',
+    ...details.priceOptions.map((option) => `• ${option.storage}: ${priceLabel(option.price)}`),
+    `Customers will pay ${priceLabel(listed.price)}, for ${listed.storage}. The description shows every price. To sell the others too, list each one as its own product.`,
+  ].join('\n')
 }
 
 /** Adds newly saved photos after the ones a product already has. */
@@ -570,6 +582,14 @@ async function processPhotos(
       failures.push({ event, error: result.reason })
     }
   })
+  const videos = events.filter((event) => event.messageType === 'video').length
+  if (videos > 0) {
+    notes.push(`Products can only show photos, so ${videos === 1 ? 'the video was' : `${videos} videos were`} not added.`)
+  }
+  if (videos === events.length && !caption && !photosFor) {
+    await sendWhatsAppText(sender, 'Products can only show photos, so I did not add the video. Please send photos instead.')
+    return []
+  }
   if (accepted.length > 0 && uploads.length === 0) throw failures[0].error
 
   const failedIds = new Set(failures.map(({ event }) => event._id))
@@ -631,8 +651,8 @@ const maximumAttempts = 3
 /** Longer than a worker can run, so a lock only expires after its worker died. */
 const lockMs = 70_000
 /** Photos sent together arrive as separate webhooks within a few seconds. */
-const albumQuietMs = 2_500
-const albumMaximumWaitMs = 10_000
+const albumQuietMs = 4_000
+const albumMaximumWaitMs = 12_000
 /** A worker has 60 seconds. Leave enough of it to finish the last batch. */
 const startBatchesForMs = 20_000
 
@@ -679,7 +699,7 @@ async function nextBatch(
       .toArray()
 
   let queue = await waiting()
-  if (queue[0]?.messageType !== 'image' || !isAuthorizedWhatsAppSender(sender)) {
+  if (!queue[0] || queue[0].messageType === 'text' || !isAuthorizedWhatsAppSender(sender)) {
     return queue.slice(0, 1)
   }
 
@@ -691,7 +711,7 @@ async function nextBatch(
     await new Promise((resolve) => setTimeout(resolve, albumQuietMs - quietFor))
     queue = await waiting()
   }
-  const firstText = queue.findIndex((event) => event.messageType !== 'image')
+  const firstText = queue.findIndex((event) => event.messageType === 'text')
   return firstText === -1 ? queue : queue.slice(0, firstText)
 }
 
@@ -708,7 +728,7 @@ async function processBatch(batch: WhatsAppQueuedMessage[]) {
   const db = await getDb()
   const products = db.collection<ProductDocument>('products')
   const sessions = db.collection<WhatsAppSession>('whatsapp_sessions')
-  if (first.messageType === 'image') {
+  if (first.messageType !== 'text') {
     return processPhotos(batch, sender, products, sessions)
   }
   await processTextMessage(first, sender, products, sessions)
@@ -723,7 +743,7 @@ async function recordFailures(
   for (const { event, error } of failures) {
     console.error(`WhatsApp message processing failed (${event._id}):`, error)
     const isFinal = event.attempts + 1 >= maximumAttempts
-    if (isFinal) givenUp += 1
+    if (isFinal && event.messageType !== 'video') givenUp += 1
     await events.updateOne(
       { _id: event._id },
       {
@@ -739,7 +759,7 @@ async function recordFailures(
     )
   }
   if (givenUp > 0) {
-    const isPhoto = failures[0].event.messageType === 'image'
+    const isPhoto = failures[0].event.messageType !== 'text'
     await sendWhatsAppText(
       failures[0].event.sender,
       isPhoto

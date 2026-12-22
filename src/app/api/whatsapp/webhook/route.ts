@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { getDb } from '@/lib/db'
 import { ensurePublishingIndexes } from '@/lib/publishing-db'
 import type { WhatsAppQueuedMessage } from '@/lib/whatsapp-events'
-import { verifyWhatsAppSignature } from '@/lib/whatsapp'
+import { isAuthorizedWhatsAppSender, verifyWhatsAppSignature } from '@/lib/whatsapp'
 import { processWhatsAppQueue } from '@/lib/whatsapp-pipeline'
 import { MongoServerError } from 'mongodb'
 import { after } from 'next/server'
@@ -124,7 +124,7 @@ export async function POST(request: Request) {
             continue
           }
 
-          let messageType: 'text' | 'image'
+          let messageType: 'text' | 'image' | 'video'
           let text = ''
           let mediaId: string | undefined
           if (message.type === 'text' && isRecord(message.text)) {
@@ -144,6 +144,17 @@ export async function POST(request: Request) {
             text =
               typeof message.image.caption === 'string'
                 ? message.image.caption.trim().slice(0, 4000)
+                : ''
+          } else if (
+            message.type === 'video' &&
+            isRecord(message.video) &&
+            isAuthorizedWhatsAppSender(message.from)
+          ) {
+            // An album's only caption can be on its video.
+            messageType = 'video'
+            text =
+              typeof message.video.caption === 'string'
+                ? message.video.caption.trim().slice(0, 4000)
                 : ''
           } else {
             continue

@@ -16,7 +16,77 @@ function toAmount(digits: string, suffix = '') {
   return Number.isSafeInteger(amount) && amount > 0 ? amount : null
 }
 
-type TextField = Exclude<keyof ExtractedProductDetails, 'price' | 'tags'>
+export interface PriceOption {
+  storage: string
+  price: number
+}
+
+const optionLine =
+  /^[\s•*-]*(price|cost)?\s*[:=-]?\s*(\d+)\s*(GB|TB)\s*(SSD|HDD|eMMC)?\s*(?:[-–—:=]+|\b(?:is|for|at)\b)?\s*(₦|NGN|N)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*([km])?\s*$/i
+
+/** Reads a price for each storage size, such as "PRICE 500GB - 140k", cheapest first. */
+export function readPriceOptions(text: string): PriceOption[] {
+  const options = new Map<string, PriceOption>()
+  for (const line of text.split(/\n|;/)) {
+    const match = line.match(optionLine)
+    if (!match) continue
+    const [, word, size, unit, type, currency, digits, suffix] = match
+    // "128GB 2022" is a size and a year, not a price.
+    if (!word && !currency && !suffix && !digits.includes(',')) continue
+    const price = toAmount(digits, suffix)
+    if (price === null || price < 1_000) continue
+    const kind =
+      type || text.match(new RegExp(String.raw`\b${size}\s*${unit}\s*(SSD|HDD|eMMC)\b`, 'i'))?.[1] || ''
+    const storage = [`${size}${unit.toUpperCase()}`, kind.toUpperCase().replace('EMMC', 'eMMC')]
+      .filter(Boolean)
+      .join(' ')
+    options.set(storage, { storage, price })
+  }
+  return [...options.values()].sort((left, right) => left.price - right.price)
+}
+
+const stockLine =
+  /\b(\d{1,5})\s*(?:pieces?|pcs|units?)\b(?:\s*(?:are\s+)?(?:available|in stock|left))?|\b(\d{1,5})\s*(?:available|in stock|left)\b/i
+
+/** Reads "20 pieces available" or "5 in stock". */
+export function readStockFromText(text: string) {
+  const match = text.match(stockLine)
+  const stock = match ? Number(match[1] || match[2]) : 0
+  return stock > 0 ? stock : null
+}
+
+/**
+ * A product has one price, so a listing with several uses the cheapest with
+ * its storage size, and names every size and price in the description.
+ */
+export function addPriceOptions(
+  details: ExtractedProductDetails,
+  message: string,
+): ExtractedProductDetails {
+  const options = readPriceOptions(message)
+  if (options.length === 0 && readPriceFromText(message) === null) return details
+  // New prices replace the ones an earlier message put in the description.
+  const description = details.description.replace(/(?:^|\n\n)Prices:\n(?:.+: ₦[\d,]+(?:\n|$))+/, '')
+  if (options.length === 0) return { ...details, description }
+  const listed = { ...details, description, price: options[0].price, storage: options[0].storage }
+  if (options.length === 1) return listed
+  const prices = options.map(
+    (option) => `${option.storage}: ₦${option.price.toLocaleString('en-NG')}`,
+  )
+  return {
+    ...listed,
+    description: [description, ['Prices:', ...prices].join('\n')]
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(-3000),
+    priceOptions: options,
+  }
+}
+
+type TextField = Exclude<
+  keyof ExtractedProductDetails,
+  'price' | 'tags' | 'stock' | 'priceOptions'
+>
 
 const labels: [RegExp, TextField | 'price' | 'tags'][] = [
   [/^(?:product name|product|name|item|title)$/, 'name'],
@@ -90,7 +160,11 @@ export function readProductFromText({
   let tags: string[] = []
   const loose: string[] = []
 
+  const priceOptions = readPriceOptions(message)
+  const stock = readStockFromText(message)
+
   for (const line of message.split(/\n|;/)) {
+    if (optionLine.test(line) && readPriceOptions(line).length > 0) continue
     // Commas separate details, except inside a number such as 85,000.
     const parts = /^\s*(?:description|details|desc|tags?)\s*[:=]/i.test(line)
       ? [line]
@@ -117,7 +191,9 @@ export function readProductFromText({
   const isLabelled = Object.keys(found).length > 0 || tags.length > 0
   const plain: string[] = []
   for (const segment of loose) {
-    if (isPriceOnly(segment)) {
+    if (stock !== null && segment.replace(stockLine, '').trim() === '') {
+      continue
+    } else if (isPriceOnly(segment)) {
       price ??= readBarePrice(segment)
     } else if (colours.test(segment)) {
       found.colour ??= segment
@@ -133,7 +209,7 @@ export function readProductFromText({
   if (missingName && !found.name) {
     // Without a photo, price or label this is probably just a chat message.
     const looksLikeListing =
-      hasImages || price !== null || isLabelled || categories.some(([word]) => word.test(message))
+      hasImages || price !== null || priceOptions.length > 0 || isLabelled || categories.some(([word]) => word.test(message))
     if (looksLikeListing && plain[0]) found.name = plain.shift()?.slice(0, maximumLengths.name)
   }
   if (missingCategory && !found.category) {
@@ -150,8 +226,13 @@ export function readProductFromText({
     found.storage ??= message.match(/\b(?:\d{2,4} ?GB|\d ?TB)(?: (?:SSD|HDD))?\b(?! ?RAM)/i)?.[0]
   }
 
+  // A forwarded caption has its details on lines of their own, without labels.
+  if (missingName && found.name && plain.length > 0 && message.trim().includes('\n')) {
+    found.description ??= plain.join('\n').slice(0, maximumLengths.description)
+  }
+
   const keep = (field: TextField) => found[field] || existingProduct?.[field] || ''
-  return {
+  const details: ExtractedProductDetails = {
     name: keep('name'),
     description: keep('description'),
     price: price ?? existingProduct?.price ?? null,
@@ -163,5 +244,7 @@ export function readProductFromText({
     storage: keep('storage'),
     battery: keep('battery'),
     colour: keep('colour'),
+    ...(stock === null ? {} : { stock }),
   }
+  return addPriceOptions(details, message)
 }

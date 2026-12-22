@@ -10,7 +10,8 @@ export type WhatsAppEventStatus =
 export interface WhatsAppQueuedMessage extends Document {
   _id: string
   sender: string
-  messageType: 'text' | 'image'
+  /** Videos are queued only for their caption: products show photos. */
+  messageType: 'text' | 'image' | 'video'
   text: string
   mediaId?: string
   status: WhatsAppEventStatus
