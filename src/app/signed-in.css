@@ -349,3 +349,4 @@
 .jg-filters .primary-button { min-height: 46px; border: 0; }
 .product-catalog p.catalog-message { margin: 0 0 18px; padding: 0; border: 0; background: none; box-shadow: none; text-align: left; }
 @media (max-width: 760px) { .jg-filters .primary-button { width: auto; flex: 1; } }
+.product-catalog .catalog-intro { margin-bottom: 26px; }
