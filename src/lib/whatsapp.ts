@@ -56,6 +56,18 @@ export function isAuthorizedWhatsAppSender(sender: string) {
   return allowedNumbers.includes(normalizeWhatsAppNumber(sender))
 }
 
+/** Meta's reason for a refused request, for the logs. Never includes the token. */
+async function describeGraphError(response: Response) {
+  const body: unknown = await response.json().catch(() => null)
+  const error =
+    body && typeof body === 'object' && 'error' in body ? body.error : null
+  if (!error || typeof error !== 'object') return `status ${response.status}`
+  const code = 'code' in error ? String(error.code) : 'unknown'
+  const message =
+    'message' in error ? String(error.message).slice(0, 300) : 'no message'
+  return `status ${response.status}, code ${code}: ${message}`
+}
+
 export async function sendWhatsAppText(to: string, text: string) {
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID
   if (!phoneNumberId) throw new Error('Missing WHATSAPP_PHONE_NUMBER_ID')
@@ -79,7 +91,7 @@ export async function sendWhatsAppText(to: string, text: string) {
   )
 
   if (!response.ok) {
-    console.error(`WhatsApp text send failed with status ${response.status}`)
+    console.error(`WhatsApp text send failed with ${await describeGraphError(response)}`)
     throw new Error('WhatsApp message could not be sent')
   }
 }
@@ -131,7 +143,7 @@ export async function sendWhatsAppTemplate(
     )
 
     if (!response.ok) {
-      console.error(`WhatsApp template send failed with status ${response.status}`)
+      console.error(`WhatsApp template send failed with ${await describeGraphError(response)}`)
       return 'failed'
     }
 
