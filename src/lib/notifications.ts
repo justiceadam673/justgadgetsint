@@ -1,4 +1,5 @@
 import { ObjectId } from 'mongodb'
+import { after } from 'next/server'
 import { col } from '@/lib/collections'
 import { sendEmail, type SendResult } from '@/lib/email'
 import { sendWhatsAppText } from '@/lib/whatsapp'
@@ -101,9 +102,17 @@ export async function notifyOrderEvent(order: OrderDocument, event: OrderEvent) 
   }
 }
 
-/** Fire-and-forget wrapper: notification trouble must never break order processing. */
+/**
+ * Sends after the response, so notification trouble never breaks order
+ * processing. after() keeps the serverless function alive until the send is done;
+ * a bare promise can be frozen as soon as the response goes out.
+ */
 export function notifyInBackground(order: OrderDocument, event: OrderEvent) {
-  void notifyOrderEvent(order, event).catch((error) =>
-    console.error(`Notification ${event} failed for ${order.orderNumber}:`, error),
-  )
+  after(async () => {
+    try {
+      await notifyOrderEvent(order, event)
+    } catch (error) {
+      console.error(`Notification ${event} failed for ${order.orderNumber}:`, error)
+    }
+  })
 }
