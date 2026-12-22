@@ -11,6 +11,7 @@ import { hashPassword, verifyPassword } from '../src/lib/password'
 import { allowedTransitions, canTransition, generateOrderNumber, storeTransitions } from '../src/lib/order-rules'
 import { isDataDeletionRequest, parseIntent, searchTerms } from '../src/lib/whatsapp-intents'
 import { readPriceFromText, readPriceOptions, readProductFromText, readStockFromText } from '../src/lib/product-text'
+import { PhotoStorageSettingsError, readCloudName, uploadProductImage } from '../src/lib/cloudinary'
 import { isSeparateListing, readPhotosCommand } from '../src/lib/product-photos'
 import { verifyPaystackSignature } from '../src/lib/paystack'
 import {
@@ -492,4 +493,31 @@ test('product text: sizes, years and single prices are not mistaken for options'
   assert.deepEqual(readPriceOptions('256GB: ₦400,000'), [{ storage: '256GB', price: 400_000 }])
   assert.equal(readStockFromText('iPhone 13 128GB, 350k'), null)
   assert.equal(readStockFromText('5 in stock'), 5)
+})
+
+test('cloudinary: the cloud name is found in the line Cloudinary shows', () => {
+  assert.equal(readCloudName(' dab12cd3e '), 'dab12cd3e')
+  assert.equal(readCloudName('CLOUDINARY_URL=cloudinary://<your_api_key>:<your_api_secret>@dab12cd3e'), 'dab12cd3e')
+  assert.equal(readCloudName(undefined), '')
+})
+
+test('cloudinary: refused details name the setting to correct, without repeating a key', async () => {
+  const realFetch = globalThis.fetch
+  const saved = { ...process.env }
+  Object.assign(process.env, { CLOUDINARY_CLOUD_NAME: 'wrong', CLOUDINARY_API_KEY: '123', CLOUDINARY_API_SECRET: 's' })
+  const media = { bytes: Buffer.from('x'), mimeType: 'image/jpeg', filename: 'x.jpg' }
+  try {
+    for (const [message, expected] of [
+      ['Invalid cloud_name wrong', /CLOUDINARY_CLOUD_NAME/],
+      ['Invalid api_key 123', /^(?!.*123).*CLOUDINARY_API_KEY/],
+      ['Invalid Signature abc. String to sign - x', /CLOUDINARY_API_SECRET/],
+    ] as const) {
+      globalThis.fetch = async () => Response.json({ error: { message } }, { status: 401 })
+      await assert.rejects(uploadProductImage(media, 'id'), (error: Error) =>
+        error instanceof PhotoStorageSettingsError && expected.test(error.message))
+    }
+  } finally {
+    globalThis.fetch = realFetch
+    process.env = saved
+  }
 })
