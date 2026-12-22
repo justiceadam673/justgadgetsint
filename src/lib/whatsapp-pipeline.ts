@@ -38,6 +38,14 @@ interface WhatsAppSession extends Document {
   updatedAt: Date
 }
 
+const listingFormat = [
+  'Name: iPhone 13 128GB',
+  'Price: ₦350,000',
+  'Category: Phone',
+  'Condition: UK used',
+  'Description: Clean, with charger',
+].join('\n')
+
 function priceLabel(price: number | null) {
   return typeof price === 'number' ? `₦${price.toLocaleString('en-NG')}` : 'Not provided'
 }
@@ -282,7 +290,7 @@ async function processTextMessage(
     await updateSession(sessions, sender, null, 'closed')
     await sendWhatsAppText(
       sender,
-      'Ready for a new listing. Send the product photo and caption, or send the product name, exact price in NGN, and category.',
+      `Ready for a new listing. Send the product photo with a caption like this, or send the text alone:\n\n${listingFormat}`,
     )
     return
   }
@@ -373,7 +381,7 @@ async function processTextMessage(
   if (!active && !details.name) {
     await sendWhatsAppText(
       sender,
-      'I could not identify a product from that message. Send a product photo or include the product name, exact price in NGN, and category.',
+      `I could not identify a product from that message. Send a product photo with a caption like this, or send the text alone:\n\n${listingFormat}`,
     )
     return
   }
@@ -567,6 +575,12 @@ export async function processWhatsAppQueue(maximumMessages = 1) {
           $unset: { lockedAt: '' },
         },
       )
+      if (hasAttempts >= 3) {
+        await sendWhatsAppText(
+          event.sender,
+          'Sorry, something went wrong and I could not handle your last message. Please send it again.',
+        ).catch(() => {})
+      }
       failed += 1
     }
   }
