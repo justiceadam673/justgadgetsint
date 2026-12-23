@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { ApiError, errorResponse, json } from '@/lib/api'
 import { adminGate } from '@/lib/auth'
-import { uploadProductImage } from '@/lib/cloudinary'
+import { PhotoStorageSettingsError, uploadProductImage } from '@/lib/cloudinary'
 
 export const runtime = 'nodejs'
 
@@ -36,6 +36,9 @@ export async function POST(request: Request) {
       if (process.env.VERCEL) {
         // Vercel's file system is read-only, so there is no local fallback.
         console.error('Cloudinary upload failed:', cloudinaryError)
+        if (cloudinaryError instanceof PhotoStorageSettingsError) {
+          throw new ApiError(502, `Cloudinary refused the store's details: ${cloudinaryError.message}. Correct it in Vercel, then redeploy.`)
+        }
         throw new ApiError(502, 'The image could not be saved to Cloudinary. Check the Cloudinary keys in Vercel.')
       }
       console.warn('Cloudinary upload failed; using local product image storage:', cloudinaryError)

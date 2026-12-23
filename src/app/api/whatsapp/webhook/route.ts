@@ -157,6 +157,8 @@ export async function POST(request: Request) {
                 ? message.video.caption.trim().slice(0, 4000)
                 : ''
           } else {
+            // Meta sends "unsupported" for files it cannot pass on, such as large videos.
+            console.info(`WhatsApp message skipped: type ${String(message.type).slice(0, 40)}`)
             continue
           }
 

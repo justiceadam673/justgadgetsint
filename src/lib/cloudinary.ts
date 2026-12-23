@@ -6,6 +6,19 @@ export interface UploadedProductImage {
   thumbnailUrl: string
 }
 
+/** Cloudinary refused the store's own settings, so trying again cannot help. */
+export class PhotoStorageSettingsError extends Error {}
+
+/**
+ * Cloudinary shows the name inside a line such as
+ * CLOUDINARY_URL=cloudinary://<key>:<secret>@<name>, so accept that line too.
+ */
+export function readCloudName(value = '') {
+  return (value.includes('@') ? value.slice(value.lastIndexOf('@') + 1) : value)
+    .trim()
+    .replace(/^["']|["'/]+$/g, '')
+}
+
 function cloudinarySignature(parameters: Record<string, string>, secret: string) {
   const serialized = Object.entries(parameters)
     .sort(([left], [right]) => left.localeCompare(right))
@@ -18,11 +31,11 @@ export async function uploadProductImage(
   media: WhatsAppMedia,
   sourceMediaId: string,
 ): Promise<UploadedProductImage> {
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME
-  const apiKey = process.env.CLOUDINARY_API_KEY
-  const apiSecret = process.env.CLOUDINARY_API_SECRET
+  const cloudName = readCloudName(process.env.CLOUDINARY_CLOUD_NAME)
+  const apiKey = process.env.CLOUDINARY_API_KEY?.trim()
+  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim()
   if (!cloudName || !apiKey || !apiSecret) {
-    throw new Error('Cloudinary product image storage is not configured')
+    throw new PhotoStorageSettingsError('the Cloudinary details are missing')
   }
 
   const timestamp = Math.floor(Date.now() / 1000).toString()
@@ -57,6 +70,18 @@ export async function uploadProductImage(
   if (!response.ok) {
     const responseText = await response.text().catch(() => '')
     console.error(`Cloudinary upload failed with status ${response.status}: ${responseText.slice(0, 500)}`)
+    if (response.status === 401) {
+      // Only the kind of mistake: Cloudinary's own text can repeat the key.
+      throw new PhotoStorageSettingsError(
+        /cloud_name/i.test(responseText)
+          ? `"${cloudName}" is not a Cloudinary cloud name (CLOUDINARY_CLOUD_NAME)`
+          : /api_key/i.test(responseText)
+            ? 'the API key is wrong (CLOUDINARY_API_KEY)'
+            : /signature/i.test(responseText)
+              ? 'the API secret does not match the API key (CLOUDINARY_API_SECRET)'
+              : 'it did not accept the cloud name, API key and API secret',
+      )
+    }
     throw new Error(`Product image upload failed (${response.status})`)
   }
 

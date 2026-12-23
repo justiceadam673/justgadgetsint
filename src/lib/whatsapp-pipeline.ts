@@ -1,7 +1,11 @@
 import { handleCustomerMessage } from '@/lib/whatsapp-customer'
 import { revalidateCatalog } from '@/lib/cache'
 import { getDb } from '@/lib/db'
-import { uploadProductImage, type UploadedProductImage } from '@/lib/cloudinary'
+import {
+  PhotoStorageSettingsError,
+  uploadProductImage,
+  type UploadedProductImage,
+} from '@/lib/cloudinary'
 import { isSeparateListing, maximumProductPhotos, readPhotosCommand } from '@/lib/product-photos'
 import { extractProductDetails, type ExtractedProductDetails } from '@/lib/product-extraction'
 import { readProductFromText } from '@/lib/product-text'
@@ -742,7 +746,8 @@ async function recordFailures(
   let givenUp = 0
   for (const { event, error } of failures) {
     console.error(`WhatsApp message processing failed (${event._id}):`, error)
-    const isFinal = event.attempts + 1 >= maximumAttempts
+    const isFinal =
+      error instanceof PhotoStorageSettingsError || event.attempts + 1 >= maximumAttempts
     if (isFinal && event.messageType !== 'video') givenUp += 1
     await events.updateOne(
       { _id: event._id },
@@ -760,9 +765,12 @@ async function recordFailures(
   }
   if (givenUp > 0) {
     const isPhoto = failures[0].event.messageType !== 'text'
+    const settings = failures.find(({ error }) => error instanceof PhotoStorageSettingsError)
     await sendWhatsAppText(
       failures[0].event.sender,
-      isPhoto
+      settings
+        ? `Your photos could not be saved, because Cloudinary refused the store's details: ${(settings.error as Error).message}. Correct it in Vercel, redeploy, then send the photos again.`
+        : isPhoto
         ? `Sorry, ${photoCount(givenUp)} could not be saved. Please send ${givenUp === 1 ? 'it' : 'them'} again.`
         : 'Sorry, something went wrong and I could not handle your last message. Please send it again.',
     ).catch(() => {})
