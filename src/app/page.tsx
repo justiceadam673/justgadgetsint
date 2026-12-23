@@ -17,6 +17,8 @@ import {
   getNewArrivals,
 } from '@/lib/catalog-queries'
 import { col } from '@/lib/collections'
+import { jsonLdHtml, storeJsonLd } from '@/lib/seo'
+import { getSiteUrl } from '@/lib/site-url'
 import { getSupportWhatsApp, safely, whatsappLink } from '@/lib/store-info'
 import type { ReviewDocument } from '@/types/product'
 import type { ProductResponse } from '@/lib/products'
@@ -25,8 +27,6 @@ import type { ProductResponse } from '@/lib/products'
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: 'JUSTGadget | Tested Gadgets. Honest Prices.',
-  description: 'Shop tested phones, laptops and gadgets in Nigeria. Clear grading, secure Paystack payments, and real after-sales support.',
   alternates: { canonical: '/' },
 }
 
@@ -65,6 +65,7 @@ export default async function Page() {
 
   return (
     <main>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(storeJsonLd(getSiteUrl(), whatsapp))} />
       <SiteHeader />
       <HomeHero />
 

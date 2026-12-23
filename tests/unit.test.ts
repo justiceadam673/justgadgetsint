@@ -13,6 +13,7 @@ import { isDataDeletionRequest, parseIntent, searchTerms } from '../src/lib/what
 import { readPriceFromText, readPriceOptions, readProductFromText, readStockFromText } from '../src/lib/product-text'
 import { PhotoStorageSettingsError, readCloudName, uploadProductImage } from '../src/lib/cloudinary'
 import { isSeparateListing, readPhotosCommand } from '../src/lib/product-photos'
+import { jsonLdHtml, productDescription, storeJsonLd } from '../src/lib/seo'
 import { verifyPaystackSignature } from '../src/lib/paystack'
 import {
   checkoutSchema,
@@ -520,4 +521,20 @@ test('cloudinary: refused details name the setting to correct, without repeating
     globalThis.fetch = realFetch
     process.env = saved
   }
+})
+
+test('search descriptions lead with the name and price and stay short', () => {
+  const product = { name: 'HP ProBook', description: 'Intel Celeron\n128GB SSD\n\nTouchscreen', effectivePrice: 150000, condition: '' }
+  assert.equal(productDescription(product), 'Buy HP ProBook for ₦150,000 at JUSTGadget, Nigeria. Intel Celeron, 128GB SSD, Touchscreen')
+  assert.equal(productDescription({ ...product, description: '', effectivePrice: null }), 'Buy HP ProBook at JUSTGadget, Nigeria.')
+  const long = productDescription({ ...product, description: 'very good laptop '.repeat(30) })
+  assert.ok(long.length <= 160 && long.endsWith('…'))
+})
+
+test('store details for Google name the store and only list a phone number that exists', () => {
+  const data = storeJsonLd('https://example.com', '2348012345678')
+  assert.equal(data['@graph'][0].name, 'JUSTGadget')
+  assert.match(JSON.stringify(data), /\+2348012345678/)
+  assert.doesNotMatch(JSON.stringify(storeJsonLd('https://example.com', '')), /contactPoint/)
+  assert.doesNotMatch(jsonLdHtml({ name: '</script>' }).__html, /</)
 })

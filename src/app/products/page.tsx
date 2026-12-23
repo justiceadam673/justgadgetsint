@@ -24,10 +24,12 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const sp = await searchParams
   const category = one(sp.category)
   const q = one(sp.q)
-  const title = category ? `${category} | JUSTGadget` : q ? `Search: ${q} | JUSTGadget` : 'Products | JUSTGadget'
+  const title = category ? `Buy ${category} in Nigeria | JUSTGadget` : q ? `Search: ${q} | JUSTGadget` : 'Buy Phones, Laptops & Gadgets in Nigeria | JUSTGadget'
   return {
     title,
-    description: 'Browse tested phones, laptops and gadgets with clear prices in Naira.',
+    description: category
+      ? `Shop ${category} at JUSTGadget, Nigeria: tested devices, clear prices in Naira and secure Paystack payments.`
+      : 'Browse tested phones, laptops and gadgets with clear prices in Naira.',
     alternates: { canonical: category ? `/products?category=${encodeURIComponent(category)}` : '/products' },
     robots: q ? { index: false } : undefined,
   }
