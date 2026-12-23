@@ -7,7 +7,7 @@ import { getDealProducts } from '@/lib/catalog-queries'
 import { safely } from '@/lib/store-info'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Deals | JUSTGadget', description: 'Discounted gadgets and limited-time offers.', alternates: { canonical: '/deals' } }
+export const metadata: Metadata = { title: 'Phone & Laptop Deals in Nigeria | JUSTGadget', description: 'Discounted phones, laptops and gadgets in Nigeria, tested before sale, with clear prices in Naira.', alternates: { canonical: '/deals' } }
 
 export default async function DealsPage() {
   const deals = await safely(() => getDealProducts(48), [])

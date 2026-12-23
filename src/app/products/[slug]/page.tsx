@@ -11,6 +11,7 @@ import { ReviewForm } from '@/components/products/review-form'
 import { formatNaira } from '@/lib/catalog'
 import { getProductBySlug, getRelatedProducts } from '@/lib/catalog-queries'
 import { col } from '@/lib/collections'
+import { OPEN_GRAPH, SHARE_IMAGE, jsonLdHtml, productDescription } from '@/lib/seo'
 import { getSiteUrl } from '@/lib/site-url'
 import { getSupportWhatsApp, safely, whatsappLink } from '@/lib/store-info'
 import type { ReviewDocument } from '@/types/product'
@@ -24,14 +25,14 @@ export async function generateMetadata({ params }: RouteProps): Promise<Metadata
   const { slug } = await params
   const product = await safely(() => getProductBySlug(slug), null)
   if (!product) return { title: 'Product not found | JUSTGadget', robots: { index: false } }
-  const description = (product.description || `${product.name} available at JUSTGadget.`).slice(0, 160)
+  const description = productDescription(product)
   const canonical = `/products/${product.slug}`
   return {
-    title: `${product.name} | JUSTGadget`,
+    title: `${product.name} Price in Nigeria | JUSTGadget`,
     description,
     alternates: { canonical },
-    openGraph: { title: product.name, description, url: canonical, type: 'website', images: product.image ? [{ url: product.image }] : undefined },
-    twitter: { card: product.image ? 'summary_large_image' : 'summary', title: product.name, description, images: product.image ? [product.image] : undefined },
+    openGraph: { ...OPEN_GRAPH, title: product.name, description, url: canonical, images: product.image ? [{ url: product.image }] : [SHARE_IMAGE] },
+    twitter: { card: 'summary_large_image', title: product.name, description, images: product.image ? [product.image] : [SHARE_IMAGE] },
   }
 }
 
@@ -59,14 +60,15 @@ export default async function ProductDetailsPage({ params }: RouteProps) {
     ...(product.sku ? { sku: product.sku } : {}),
     ...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {}),
     ...(product.ratingCount > 0 ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: product.ratingAverage, reviewCount: product.ratingCount } } : {}),
-    offers: {
+    // A product without a price has no offer: a price of 0 would show as free on Google.
+    ...(product.effectivePrice === null ? {} : { offers: {
       '@type': 'Offer',
       url: `${base}/products/${product.slug}`,
       priceCurrency: 'NGN',
-      price: product.effectivePrice ?? 0,
+      price: product.effectivePrice,
       availability: product.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
       ...(product.condition && /new/i.test(product.condition) ? { itemCondition: 'https://schema.org/NewCondition' } : product.condition ? { itemCondition: 'https://schema.org/UsedCondition' } : {}),
-    },
+    } }),
   }
 
   const specs: [string, string][] = [
@@ -82,7 +84,7 @@ export default async function ProductDetailsPage({ params }: RouteProps) {
 
   return (
     <main className="store-page">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />
       <SiteHeader />
       <article className="product-detail">
         <Link className="detail-back" href="/products">← Back to products</Link>

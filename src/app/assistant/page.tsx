@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: 'JUSTGadget Assistant | Product Help',
   description:
     'Ask the JUSTGadget assistant about phones, laptops, gadgets, stock, prices and your orders.',
+  alternates: { canonical: '/assistant' },
 }
 
 export default function AssistantPage() {
