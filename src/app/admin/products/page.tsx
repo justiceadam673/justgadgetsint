@@ -8,6 +8,13 @@ import { useRouter } from 'next/navigation'
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import type { ProductResponse, ProductStatus } from '@/lib/products'
 import { formatNaira } from '@/lib/catalog'
+import {
+  isProfitPercent,
+  maximumProfitPercent,
+  minimumProfitPercent,
+  needsVendorPrice,
+  priceWithProfit,
+} from '@/lib/pricing'
 
 const statuses = ['all', 'draft', 'pending', 'published', 'rejected'] as const
 
@@ -15,6 +22,8 @@ interface ProductFormState {
   name: string
   description: string
   price: string
+  vendorPrice: string
+  profitPercent: string
   category: string
   condition: string
   brand: string
@@ -41,6 +50,11 @@ function formFromProduct(product?: ProductResponse): ProductFormState {
     price: product?.price === null || product?.price === undefined
       ? ''
       : String(product.price),
+    // A draft from before profit was added still has the vendor's price as its price.
+    vendorPrice: String(
+      product?.vendorPrice ?? (product && needsVendorPrice(product) ? product.price : null) ?? '',
+    ),
+    profitPercent: product?.profitPercent ? String(product.profitPercent) : '',
     category: product?.category || '',
     condition: product?.condition || '',
     brand: product?.brand || '',
@@ -76,6 +90,42 @@ function canPublish(product: ProductResponse) {
     typeof product.price === 'number' &&
     Number.isSafeInteger(product.price) &&
     product.price > 0
+  )
+}
+
+function profitText(product: ProductResponse) {
+  if (typeof product.vendorPrice !== 'number' || product.effectivePrice === null) return 'No profit added'
+  const profit = product.effectivePrice - product.vendorPrice
+  return `Vendor's price ${formatNaira(product.vendorPrice)} · ${profit < 0 ? 'You lose' : 'Your profit'} ${formatNaira(Math.abs(profit))}`
+}
+
+function ProfitPreview({ form }: { form: ProductFormState }) {
+  const vendorPrice = Number(form.vendorPrice)
+  const percent = form.profitPercent.trim() ? Number(form.profitPercent) : null
+  if (percent !== null && !isProfitPercent(percent)) {
+    return <p>Profit must be a whole number from {minimumProfitPercent} to {maximumProfitPercent} percent.</p>
+  }
+  if (!form.vendorPrice.trim()) return <p>Enter the vendor’s price to see your profit and what customers pay.</p>
+  if (!Number.isSafeInteger(vendorPrice) || vendorPrice <= 0) {
+    return <p>Enter the vendor’s price in numbers only, such as 140000.</p>
+  }
+  const result = priceWithProfit(vendorPrice, percent)
+  const salePrice = form.isOnSale ? Number(form.discountPrice) : 0
+  const onSale = salePrice > 0 && salePrice < result.price
+  return (
+    <>
+      <dl>
+        <div><dt>Vendor’s price</dt><dd>{formatNaira(vendorPrice)}</dd></div>
+        <div><dt>Your profit ({result.percent}%)</dt><dd>{formatNaira(result.profit)}</dd></div>
+        <div><dt>Customers pay</dt><dd>{formatNaira(result.price)}</dd></div>
+      </dl>
+      {onSale && (
+        <p>
+          On sale, customers pay {formatNaira(salePrice)} and you {salePrice < vendorPrice ? 'lose' : 'gain'}{' '}
+          {formatNaira(Math.abs(salePrice - vendorPrice))}.
+        </p>
+      )}
+    </>
   )
 }
 
@@ -186,6 +236,8 @@ export default function AdminPage() {
     const body = {
       ...form,
       price: form.price.trim() ? Number(form.price) : null,
+      vendorPrice: form.vendorPrice.trim() ? Number(form.vendorPrice) : null,
+      profitPercent: form.profitPercent.trim() ? Number(form.profitPercent) : null,
       stockQuantity: form.stockQuantity.trim() ? Number(form.stockQuantity) : undefined,
       lowStockThreshold: form.lowStockThreshold.trim() ? Number(form.lowStockThreshold) : undefined,
       compareAtPrice: form.compareAtPrice.trim() ? Number(form.compareAtPrice) : null,
@@ -222,6 +274,11 @@ export default function AdminPage() {
     if (['approve', 'publish'].includes(action) && !canPublish(product)) {
       setError('Add a product name, category, and positive price before publishing.')
       startEdit(product)
+      return
+    }
+    if (['approve', 'publish'].includes(action) && needsVendorPrice(product)) {
+      startEdit(product)
+      setError('Check the vendor’s price and your profit, save, then publish.')
       return
     }
     setBusy(true)
@@ -346,7 +403,11 @@ export default function AdminPage() {
               {([
                 ['name', 'Product name'],
                 ['category', 'Category'],
-                ['price', 'Price in NGN'],
+                ['vendorPrice', 'Vendor’s price (NGN)'],
+                ['profitPercent', `Your profit % (${minimumProfitPercent} to ${maximumProfitPercent}, blank = automatic)`],
+                ...(editing && !needsVendorPrice(editing) && typeof editing.vendorPrice !== 'number' && !form.vendorPrice.trim()
+                  ? [['price', 'Selling price now (no profit added)'] as const]
+                  : []),
                 ['brand', 'Brand'],
                 ['sku', 'SKU'],
                 ['condition', 'Condition'],
@@ -367,10 +428,11 @@ export default function AdminPage() {
                       setForm((current) => ({ ...current, [field]: event.target.value }))
                     }
                     required={field === 'name'}
-                    inputMode={['price', 'compareAtPrice', 'discountPrice', 'stockQuantity', 'lowStockThreshold'].includes(field) ? 'numeric' : undefined}
+                    inputMode={['price', 'vendorPrice', 'profitPercent', 'compareAtPrice', 'discountPrice', 'stockQuantity', 'lowStockThreshold'].includes(field) ? 'numeric' : undefined}
                   />
                 </label>
               ))}
+              <div className="admin-form-wide admin-profit" role="status"><ProfitPreview form={form} /></div>
               <label className="admin-form-wide">
                 <span>Description</span>
                 <textarea
@@ -436,6 +498,7 @@ export default function AdminPage() {
                   </span>
                 </div>
                 <p>{product.category || 'No category'} · {product.price === null ? 'No price' : formatNaira(product.price)}{product.isOnSale && product.discountPrice ? ` → sale ${formatNaira(product.discountPrice)}` : ''}{product.isFeatured ? ' · ★ Featured' : ''}{product.trackInventory ? ` · Stock: ${product.stockQuantity ?? 0}` : ''}{` · ${product.images.length} ${product.images.length === 1 ? 'photo' : 'photos'}`}</p>
+                {product.price !== null && <p className="admin-sender">{profitText(product)}</p>}
                 {product.description && <p className="admin-description">{product.description}</p>}
                 {product.whatsappSender && (
                   <p className="admin-sender">Sender: {product.whatsappSender}</p>

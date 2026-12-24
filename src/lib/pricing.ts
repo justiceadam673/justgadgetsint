@@ -76,3 +76,47 @@ export function computeTotals(
   const total = Math.max(0, subtotal + deliveryFee - discount)
   return { subtotal, deliveryFee, discount, total }
 }
+
+export const minimumProfitPercent = 20
+export const maximumProfitPercent = 50
+
+/** Cheap items carry a bigger share, so each sale still earns something worthwhile. */
+const profitTiers = [
+  { below: 20_000, percent: 50 },
+  { below: 50_000, percent: 40 },
+  { below: 150_000, percent: 30 },
+]
+
+export function automaticProfitPercent(vendorPrice: number) {
+  return profitTiers.find((tier) => vendorPrice < tier.below)?.percent ?? minimumProfitPercent
+}
+
+export function isProfitPercent(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= minimumProfitPercent &&
+    value <= maximumProfitPercent
+  )
+}
+
+/** What shoppers pay: the vendor's price plus the profit, rounded up to a full ₦100. */
+export function addProfit(vendorPrice: number, percent: number) {
+  return Math.ceil((vendorPrice * (100 + percent)) / 10_000) * 100
+}
+
+/** The selling price and profit for a vendor's price. A chosen percentage wins over the automatic one. */
+export function priceWithProfit(vendorPrice: number, chosenPercent?: number | null) {
+  const percent = chosenPercent ?? automaticProfitPercent(vendorPrice)
+  const price = addProfit(vendorPrice, percent)
+  return { percent, price, profit: price - vendorPrice }
+}
+
+/** True for a product that has never been on sale and has no profit added yet. */
+export function needsVendorPrice(product: {
+  vendorPrice?: number | null
+  publishedAt?: Date | string | null
+  status?: string
+}) {
+  return typeof product.vendorPrice !== 'number' && !product.publishedAt && product.status !== 'published'
+}

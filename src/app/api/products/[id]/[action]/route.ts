@@ -7,6 +7,7 @@ import {
   toProductResponse,
   type ProductDocument,
 } from '@/lib/products'
+import { needsVendorPrice } from '@/lib/pricing'
 import { sendWhatsAppText } from '@/lib/whatsapp'
 import { ensurePublishingIndexes } from '@/lib/publishing-db'
 import { ObjectId } from 'mongodb'
@@ -83,6 +84,13 @@ export async function POST(request: Request, context: RouteContext) {
         {
           error: 'Add a product name, category, and positive price before publishing',
         },
+        { status: 422 },
+      )
+    }
+
+    if (needsVendorPrice(product)) {
+      return Response.json(
+        { error: "Check the vendor's price and save the product first, so your profit is added" },
         { status: 422 },
       )
     }

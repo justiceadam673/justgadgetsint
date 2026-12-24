@@ -1149,6 +1149,12 @@ footer p { margin: 0; }
 .admin-editor-heading h2 { margin: 0; font-size: 20px; }
 .admin-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .admin-form-wide { grid-column: 1 / -1; }
+.admin-profit { padding: 14px 16px; border: 1px solid #e4e0d8; border-radius: 12px; background: #fff; }
+.admin-profit p { margin: 0; color: #65645f; font-size: 14px; }
+.admin-profit dl { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 0; }
+.admin-profit dl + p { margin-top: 10px; }
+.admin-profit dt { color: #65645f; font-size: 12px; font-weight: 750; }
+.admin-profit dd { margin: 2px 0 0; font-size: 20px; font-weight: 800; }
 .admin-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
 .admin-photos li { overflow: hidden; border: 1px solid #e4e0d8; border-radius: 12px; background: #fff; }
 .admin-photo { position: relative; height: 130px; background: #eeece7; }

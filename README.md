@@ -79,6 +79,17 @@ listing. Products stay draft/pending until complete, and only published
 products appear on `/products`. WhatsApp images are downloaded from Meta and
 stored in Cloudinary; price is never inferred by the AI.
 
+### Vendor prices and profit
+
+Administrators enter the vendor's price. `priceWithProfit` in
+`src/lib/pricing.ts` adds the profit and rounds up to a full ₦100: 50% below
+₦20,000, 40% below ₦50,000, 30% below ₦150,000 and 20% from there. A percentage
+from 20 to 50 can be chosen per product, in the admin editor or by replying
+`PROFIT 35` on WhatsApp. `price` is always what shoppers pay; `vendorPrice`,
+`vendorPriceOptions` and `profitPercent` are only returned to administrators.
+Products published before this have no `vendorPrice` and keep their price until
+one is entered.
+
 The first request to a publishing API creates MongoDB indexes for the product
 catalog, event queue, and conversation sessions. Ensure the MongoDB database
 user can create indexes. Product documents use the existing `products`

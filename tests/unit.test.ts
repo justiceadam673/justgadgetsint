@@ -5,12 +5,23 @@ import {
   computeTotals,
   describeProductPricing,
   getEffectivePrice,
+  needsVendorPrice,
+  priceWithProfit,
   toKobo,
 } from '../src/lib/pricing'
 import { hashPassword, verifyPassword } from '../src/lib/password'
 import { allowedTransitions, canTransition, generateOrderNumber, storeTransitions } from '../src/lib/order-rules'
 import { isDataDeletionRequest, parseIntent, searchTerms } from '../src/lib/whatsapp-intents'
-import { readPriceFromText, readPriceOptions, readProductFromText, readStockFromText } from '../src/lib/product-text'
+import {
+  readPriceFromText,
+  readPriceOptions,
+  readProductFromText,
+  readProfit,
+  readStockFromText,
+  readVendorPriceOptions,
+  withPriceList,
+  withoutPrices,
+} from '../src/lib/product-text'
 import { PhotoStorageSettingsError, readCloudName, uploadProductImage } from '../src/lib/cloudinary'
 import { isSeparateListing, readPhotosCommand } from '../src/lib/product-photos'
 import { jsonLdHtml, productDescription, storeJsonLd } from '../src/lib/seo'
@@ -476,17 +487,69 @@ test('product text: a forwarded caption with two prices and a stock count', () =
   assert.equal(details.stock, 20)
   assert.equal(
     details.description,
-    'Intel Celeron/Amd Antlon Silver\n500gb HDD/128GB SSD\n4GB RAM\n15 inches\n\nPrices:\n500GB HDD: ₦140,000\n128GB SSD: ₦155,000',
+    'Intel Celeron/Amd Antlon Silver\n500gb HDD/128GB SSD\n4GB RAM\n15 inches',
   )
+  assert.deepEqual(details.priceOptions, [
+    { storage: '500GB HDD', price: 140_000 },
+    { storage: '128GB SSD', price: 155_000 },
+  ])
+  const colour = readProductFromText({ hasImages: true, existingProduct: details, message: 'Colour: Silver' })
+  assert.deepEqual(colour.priceOptions, details.priceOptions)
   const again = readProductFromText({
     hasImages: true, existingProduct: details, message: 'PRICE 500GB - 145k\nPRICE 128GB - 160k',
   })
   assert.equal(again.price, 145_000)
-  assert.equal(again.description.match(/Prices:/g)?.length, 1)
-  assert.match(again.description, /128GB: ₦160,000$/)
+  assert.equal(again.priceOptions?.[1].price, 160_000)
   const single = readProductFromText({ hasImages: true, existingProduct: details, message: 'Price: ₦150,000' })
   assert.equal(single.price, 150_000)
-  assert.doesNotMatch(single.description, /Prices:/)
+  assert.equal(single.priceOptions, undefined)
+})
+
+test('profit: cheaper products get a bigger share, always 20 to 50 percent', () => {
+  assert.deepEqual(priceWithProfit(10_000), { percent: 50, price: 15_000, profit: 5_000 })
+  assert.equal(priceWithProfit(20_000).percent, 40)
+  assert.equal(priceWithProfit(50_000).percent, 30)
+  assert.deepEqual(priceWithProfit(350_000), { percent: 20, price: 420_000, profit: 70_000 })
+  assert.equal(priceWithProfit(140_000, 35).price, 189_000)
+  assert.equal(priceWithProfit(12_345, 20).price, 14_900)
+  assert.equal(needsVendorPrice({ status: 'pending', publishedAt: null }), true)
+  assert.equal(needsVendorPrice({ status: 'draft', publishedAt: new Date() }), false)
+  assert.equal(needsVendorPrice({ status: 'pending', vendorPrice: 5_000 }), false)
+})
+
+test('profit: the selling price is worked out from the vendor price, which stays private', () => {
+  const parsed = parseProductInput({ name: 'HP 250', category: 'Laptop', price: 1, vendorPrice: 140_000, profitPercent: null })
+  assert.ok('data' in parsed)
+  assert.equal(parsed.data.price, 182_000)
+  assert.ok('error' in parseProductInput({ name: 'HP 250', vendorPrice: 140_000, profitPercent: 10 }))
+  assert.ok('error' in parseProductInput({ name: 'HP 250', vendorPrice: -5 }))
+  const document = {
+    ...parsed.data, _id: new ObjectId(), createdAt: new Date(), updatedAt: new Date(),
+    vendorPriceOptions: [{ storage: '500GB', price: 140_000 }],
+  }
+  assert.doesNotMatch(JSON.stringify(toProductResponse(document)), /140000|vendor|profit/i)
+  assert.equal(toProductResponse(document, true).vendorPrice, 140_000)
+})
+
+test('profit: shoppers never read the vendor price in the text', () => {
+  const list = withPriceList('Clean laptop', [
+    { storage: '500GB', price: 140_000 }, { storage: '128GB', price: 155_000 },
+  ], 30)
+  assert.equal(list, 'Clean laptop\n\nPrices:\n500GB: ₦182,000\n128GB: ₦201,500')
+  assert.equal(withPriceList(list, [], 30), 'Clean laptop')
+  assert.deepEqual(readVendorPriceOptions({ description: 'Prices:\n500GB: ₦140,000\n128GB: ₦155,000' }).map((o) => o.price), [140_000, 155_000])
+  assert.equal(withoutPrices('Clean, going for 140k, with charger', [140_000]), 'Clean, with charger')
+  assert.equal(withoutPrices('HP 250 G7 140,000', [140_000]), 'HP 250 G7')
+  assert.equal(withoutPrices('Neat unit\nLast price: ₦130k only\n4GB RAM', [140_000]), 'Neat unit\n4GB RAM')
+  const specs = 'Dell Latitude 5510, 4K screen, 5000mAh, 10,000 songs, for 2022'
+  assert.equal(withoutPrices(specs, [140_000]), specs)
+})
+
+test('profit: the PROFIT command and line are read', () => {
+  assert.deepEqual(readProfit('PROFIT 35'), { percent: 35, invalid: false, rest: '' })
+  assert.deepEqual(readProfit('HP 250, 140k\nProfit: 25%'), { percent: 25, invalid: false, rest: 'HP 250, 140k' })
+  assert.equal(readProfit('profit 90').invalid, true)
+  assert.deepEqual(readProfit('Price: 140k'), { percent: null, invalid: false, rest: 'Price: 140k' })
 })
 
 test('product text: sizes, years and single prices are not mistaken for options', () => {

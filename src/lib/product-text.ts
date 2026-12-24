@@ -1,3 +1,4 @@
+import { addProfit, isProfitPercent } from '@/lib/pricing'
 import type { ExtractedProductDetails } from '@/lib/product-extraction'
 
 /** Reads "Price: 85,000", "₦85k", "NGN 85000" or "N85,000". Returns null when no price is stated. */
@@ -55,32 +56,86 @@ export function readStockFromText(text: string) {
   return stock > 0 ? stock : null
 }
 
+const priceList = /(?:^|\n\n)Prices:\n(?:.+: ₦[\d,]+(?:\n|$))+/
+
+export function withoutPriceList(description: string) {
+  return description.replace(priceList, '').trim()
+}
+
+/** Ends a description with what shoppers pay for each storage size. */
+export function withPriceList(description: string, options: PriceOption[], percent: number) {
+  const text = withoutPriceList(description)
+  if (options.length < 2) return text
+  const prices = options.map(
+    (option) => `${option.storage}: ₦${addProfit(option.price, percent).toLocaleString('en-NG')}`,
+  )
+  return [text, ['Prices:', ...prices].join('\n')].filter(Boolean).join('\n\n').slice(-3000)
+}
+
+/**
+ * The vendor's price for each storage size. Products saved before profit was
+ * added only have them in the description.
+ */
+export function readVendorPriceOptions(product: {
+  description?: string
+  vendorPrice?: number | null
+  vendorPriceOptions?: PriceOption[]
+}) {
+  if (product.vendorPriceOptions) return product.vendorPriceOptions
+  if (typeof product.vendorPrice === 'number') return []
+  return readPriceOptions(product.description?.match(priceList)?.[0] || '')
+}
+
+/** Takes prices out of text that shoppers read, so it never shows the vendor's price. */
+export function withoutPrices(text: string, vendorPrices: number[]) {
+  const mention =
+    /(?:\b(?:(?:last|final|vendor'?s?)\s+)?(price|cost)\b\s*(?:[:=-]|is\b)?\s*|\b(?:going for|selling (?:for|at)|for|at)\s+)?(?:(₦|\bNGN|\bN(?=\s*\d))\s*|(?<![\w.,]))(\d[\d,]*(?:\.\d{1,2})?)\s*([km])?(?!\w|,\d)(?:\s*naira\b)?(?:\s*only\b)?/gi
+  const lines = text.split('\n').flatMap((line) => {
+    const cleaned = line.replace(mention, (match, word, currency, digits, suffix) => {
+      const amount = toAmount(digits, suffix)
+      if (amount === null || amount < 1_000) return match
+      return word || currency || vendorPrices.includes(amount) ? '' : match
+    })
+    if (cleaned === line) return [line]
+    const tidy = cleaned
+      .replace(/\s+/g, ' ')
+      .replace(/\s+([,.;])/g, '$1')
+      .replace(/([,;])[,;]+/g, '$1')
+      .replace(/^[\s,;:.-]+|[\s,;:-]+$/g, '')
+    return tidy ? [tidy] : []
+  })
+  return lines.join('\n').trim()
+}
+
+/** Reads "PROFIT 30" or a "Profit: 30%" line, and returns the message without it. */
+export function readProfit(text: string) {
+  const line = /^[ \t]*profit\s*[:=]?\s*(\d{1,3})\s*%?[ \t]*$/im
+  const match = text.match(line)
+  if (!match) return { percent: null, invalid: false, rest: text }
+  const percent = Number(match[1])
+  const valid = isProfitPercent(percent)
+  return { percent: valid ? percent : null, invalid: !valid, rest: text.replace(line, '').trim() }
+}
+
 /**
  * A product has one price, so a listing with several uses the cheapest with
- * its storage size, and names every size and price in the description.
+ * its storage size. Prices here are the vendor's: withPriceList adds what
+ * shoppers pay to the description when the listing is saved.
  */
 export function addPriceOptions(
   details: ExtractedProductDetails,
   message: string,
+  existingProduct?: Partial<ExtractedProductDetails>,
 ): ExtractedProductDetails {
   const options = readPriceOptions(message)
-  if (options.length === 0 && readPriceFromText(message) === null) return details
-  // New prices replace the ones an earlier message put in the description.
-  const description = details.description.replace(/(?:^|\n\n)Prices:\n(?:.+: ₦[\d,]+(?:\n|$))+/, '')
-  if (options.length === 0) return { ...details, description }
-  const listed = { ...details, description, price: options[0].price, storage: options[0].storage }
-  if (options.length === 1) return listed
-  const prices = options.map(
-    (option) => `${option.storage}: ₦${option.price.toLocaleString('en-NG')}`,
-  )
-  return {
-    ...listed,
-    description: [description, ['Prices:', ...prices].join('\n')]
-      .filter(Boolean)
-      .join('\n\n')
-      .slice(-3000),
-    priceOptions: options,
+  if (options.length === 0) {
+    if (details.price === existingProduct?.price && existingProduct?.priceOptions) {
+      return { ...details, priceOptions: existingProduct.priceOptions }
+    }
+    return details
   }
+  const listed = { ...details, price: options[0].price, storage: options[0].storage }
+  return options.length === 1 ? listed : { ...listed, priceOptions: options }
 }
 
 type TextField = Exclude<
@@ -246,5 +301,5 @@ export function readProductFromText({
     colour: keep('colour'),
     ...(stock === null ? {} : { stock }),
   }
-  return addPriceOptions(details, message)
+  return addPriceOptions(details, message, existingProduct)
 }
