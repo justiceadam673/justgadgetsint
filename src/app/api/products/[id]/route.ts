@@ -8,6 +8,8 @@ import {
   toProductResponse,
   type ProductDocument,
 } from '@/lib/products'
+import { priceWithProfit } from '@/lib/pricing'
+import { readVendorPriceOptions, withPriceList, withoutPriceList } from '@/lib/product-text'
 import { ensurePublishingIndexes } from '@/lib/publishing-db'
 import { ObjectId } from 'mongodb'
 
@@ -86,11 +88,32 @@ export async function PATCH(request: Request, context: RouteContext) {
       return Response.json({ error: parsed.error }, { status: 400 })
     }
 
+    // The description lists a price for each storage size: keep it in step.
+    const { vendorPrice, profitPercent, description } = parsed.data
+    let vendorPriceOptions = readVendorPriceOptions(result.product)
+    if (withoutPriceList(description) === description.trim()) {
+      vendorPriceOptions = []
+    } else if (
+      typeof vendorPrice === 'number' &&
+      vendorPriceOptions.length > 1 &&
+      (vendorPrice !== result.product.vendorPrice ||
+        profitPercent !== (result.product.profitPercent ?? null))
+    ) {
+      vendorPriceOptions = vendorPriceOptions.map((option, index) =>
+        index === 0 ? { ...option, price: vendorPrice } : option,
+      )
+      parsed.data.description = withPriceList(
+        description,
+        vendorPriceOptions,
+        priceWithProfit(vendorPrice, profitPercent).percent,
+      )
+    }
+
     const updatedAt = new Date()
     const slug = createProductSlug(parsed.data.name, result.product._id)
     await result.collection.updateOne(
       { _id: result.product._id },
-      { $set: { ...parsed.data, slug, updatedAt } },
+      { $set: { ...parsed.data, ...(typeof vendorPrice === 'number' ? { vendorPriceOptions } : {}), slug, updatedAt } },
     )
 
     revalidateCatalog(slug)

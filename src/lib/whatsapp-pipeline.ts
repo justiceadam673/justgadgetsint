@@ -8,7 +8,21 @@ import {
 } from '@/lib/cloudinary'
 import { isSeparateListing, maximumProductPhotos, readPhotosCommand } from '@/lib/product-photos'
 import { extractProductDetails, type ExtractedProductDetails } from '@/lib/product-extraction'
-import { readProductFromText } from '@/lib/product-text'
+import {
+  readProductFromText,
+  readProfit,
+  readVendorPriceOptions,
+  withPriceList,
+  withoutPriceList,
+  withoutPrices,
+} from '@/lib/product-text'
+import {
+  addProfit,
+  maximumProfitPercent,
+  minimumProfitPercent,
+  needsVendorPrice,
+  priceWithProfit,
+} from '@/lib/pricing'
 import {
   createProductSlug,
   isProductPublishable,
@@ -62,10 +76,11 @@ function priceLabel(price: number | null) {
 }
 
 function productDetails(product: ProductDocument): ExtractedProductDetails {
+  const priceOptions = readVendorPriceOptions(product)
   return {
     name: product.name,
-    description: product.description,
-    price: product.price,
+    description: withoutPriceList(product.description),
+    price: product.vendorPrice ?? product.price,
     category: product.category,
     condition: product.condition,
     brand: product.brand,
@@ -74,19 +89,33 @@ function productDetails(product: ProductDocument): ExtractedProductDetails {
     storage: product.storage,
     battery: product.battery,
     colour: product.colour,
+    ...(priceOptions.length > 1 ? { priceOptions } : {}),
   }
 }
+
+function priceLines(product: ProductDocument) {
+  if (typeof product.vendorPrice !== 'number') return [`Price: ${priceLabel(product.price)}`]
+  const { percent, price, profit } = priceWithProfit(product.vendorPrice, product.profitPercent)
+  return [
+    `Vendor's price: ${priceLabel(product.vendorPrice)}`,
+    `Your profit: ${priceLabel(profit)} (${percent}%)`,
+    `Customers pay: ${priceLabel(price)}`,
+  ]
+}
+
+const profitRange = `from ${minimumProfitPercent} to ${maximumProfitPercent}`
 
 function listingReply(product: ProductDocument) {
   if (product.status === 'pending') {
     return [
       'Product information received and prepared for review:',
       `Product: ${product.name || 'Please add a product name'}`,
-      `Price: ${priceLabel(product.price)}`,
+      ...priceLines(product),
       `Category: ${product.category || 'Please add a category'}`,
       ...(product.trackInventory ? [`In stock: ${product.stockQuantity ?? 0}`] : []),
       `Photos: ${product.images.length}`,
       '',
+      `To change your profit, reply PROFIT and a number ${profitRange}, such as PROFIT 35.`,
       'Send more photos to add them, or reply APPROVE to publish, EDIT to send corrections, or CANCEL to discard.',
     ].join('\n')
   }
@@ -181,10 +210,11 @@ async function persistListing({
   eventIds: newEventIds,
   sender,
   existing,
-  details,
+  details: received,
   uploads = [],
   mediaIds: newMediaIds = [],
   note = '',
+  profitPercent = existing?.profitPercent ?? null,
 }: {
   products: Collection<ProductDocument>
   sessions: Collection<WhatsAppSession>
@@ -195,7 +225,18 @@ async function persistListing({
   uploads?: UploadedProductImage[]
   mediaIds?: string[]
   note?: string
+  profitPercent?: number | null
 }) {
+  const vendorPrices = [
+    ...(received.price === null ? [] : [received.price]),
+    ...(received.priceOptions || []).map((option) => option.price),
+  ]
+  const details = {
+    ...received,
+    name: withoutPrices(received.name, vendorPrices),
+    description: withoutPrices(received.description, vendorPrices),
+  }
+  const pricing = details.price ? priceWithProfit(details.price, profitPercent) : null
   if (!existing) {
     const duplicate = await findDuplicateProduct(products, details)
     if (duplicate) {
@@ -225,8 +266,13 @@ async function persistListing({
       existing?.name === details.name && existing.slug
         ? existing.slug
         : createProductSlug(details.name, id),
-    description: details.description,
-    price: details.price,
+    description: pricing
+      ? withPriceList(details.description, details.priceOptions || [], pricing.percent)
+      : details.description,
+    price: pricing?.price ?? null,
+    vendorPrice: details.price,
+    vendorPriceOptions: details.priceOptions || [],
+    profitPercent,
     category: details.category,
     condition: details.condition,
     brand: details.brand,
@@ -273,16 +319,16 @@ async function persistListing({
     product._id,
     status === 'pending' ? 'awaiting_review' : 'awaiting_details',
   )
-  await sendWhatsAppText(sender, [listingReply(product), pricesNote(details), note].filter(Boolean).join('\n\n'))
+  await sendWhatsAppText(sender, [listingReply(product), pricesNote(details, pricing?.percent), note].filter(Boolean).join('\n\n'))
 }
 
-function pricesNote(details: ExtractedProductDetails) {
-  if (!details.priceOptions) return ''
+function pricesNote(details: ExtractedProductDetails, percent?: number) {
+  if (!details.priceOptions || percent === undefined) return ''
   const [listed] = details.priceOptions
   return [
     'I found more than one price:',
-    ...details.priceOptions.map((option) => `• ${option.storage}: ${priceLabel(option.price)}`),
-    `Customers will pay ${priceLabel(listed.price)}, for ${listed.storage}. The description shows every price. To sell the others too, list each one as its own product.`,
+    ...details.priceOptions.map((option) => `• ${option.storage}: vendor ${priceLabel(option.price)}, customers pay ${priceLabel(addProfit(option.price, percent))}`),
+    `The product is listed at ${priceLabel(addProfit(listed.price, percent))}, for ${listed.storage}. The description shows what customers pay for each size. To sell the others too, list each one as its own product.`,
   ].join('\n')
 }
 
@@ -431,6 +477,18 @@ async function processTextMessage(
       )
       return
     }
+    if (needsVendorPrice(active)) {
+      await persistListing({
+        products,
+        sessions,
+        eventIds: [event._id],
+        sender,
+        existing: active,
+        details: productDetails(active),
+        note: 'This product was saved before your profit was added, so I have added it now. Check the price, then reply APPROVE again.',
+      })
+      return
+    }
     const publishedAt = new Date()
     const updatedAt = publishedAt
     await products.updateOne(
@@ -446,6 +504,30 @@ async function processTextMessage(
       sender,
       `"${active.name}" is now published on JUSTGadget: ${productPageUrl(active)}`,
     )
+    return
+  }
+
+  const profit = readProfit(event.text)
+  const profitProblem = profit.invalid
+    ? `Your profit must be a whole number ${profitRange} percent.`
+    : ''
+  if (!profit.rest && (profit.invalid || profit.percent !== null)) {
+    if (profit.invalid || !active) {
+      await sendWhatsAppText(
+        sender,
+        profitProblem || 'There is no product waiting for approval. To change the profit on a published product, edit it on the admin page.',
+      )
+      return
+    }
+    await persistListing({
+      products,
+      sessions,
+      eventIds: [event._id],
+      sender,
+      existing: active,
+      details: productDetails(active),
+      profitPercent: profit.percent,
+    })
     return
   }
 
@@ -483,7 +565,7 @@ async function processTextMessage(
   }
 
   const details = await extractProductDetails({
-    message: event.text,
+    message: profit.rest,
     imageUrls: active?.images || [],
     existingProduct: active ? productDetails(active) : undefined,
   })
@@ -503,6 +585,8 @@ async function processTextMessage(
     sender,
     existing: active,
     details,
+    note: profitProblem && `${profitProblem} I used the usual percentage instead.`,
+    ...(profit.percent === null ? {} : { profitPercent: profit.percent }),
   })
 }
 
@@ -545,7 +629,11 @@ async function processPhotos(
   }
   const addingToSaved = Boolean(active && session?.state === 'adding_photos')
 
-  const caption = photosFor ? '' : captions.join('\n')
+  const profit = readProfit(photosFor ? '' : captions.join('\n'))
+  const caption = profit.rest
+  if (profit.invalid) {
+    notes.push(`Your profit must be a whole number ${profitRange} percent. I used the usual percentage instead.`)
+  }
   if (active && caption && session?.state !== 'editing') {
     const described = readProductFromText({ message: caption, hasImages: true })
     if (isSeparateListing(described, active)) {
@@ -641,6 +729,7 @@ async function processPhotos(
     uploads,
     mediaIds,
     note: notes.join('\n\n'),
+    ...(profit.percent === null ? {} : { profitPercent: profit.percent }),
   })
   return failures
 }

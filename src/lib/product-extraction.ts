@@ -11,6 +11,7 @@ import {
 export interface ExtractedProductDetails {
   name: string
   description: string
+  /** The vendor's price. Profit is added when the listing is saved. */
   price: number | null
   category: string
   condition: string
@@ -56,6 +57,7 @@ export async function extractProductDetails({
         'Use only facts that are explicitly stated or clearly visible. Do not infer price, condition, model specifications, storage, battery health, or colour.',
         'Return empty strings for unknown text fields and null for price when the message does not explicitly state a price.',
         'Write a concise professional description using supplied facts; do not add unsupported features or guarantees.',
+        'Never mention a price in the name, description or tags. The price is private.',
         context,
         `Latest administrator message or image caption: ${message || '(no caption provided)'}`,
       ].join('\n'),
@@ -160,5 +162,5 @@ export async function extractProductDetails({
       cleanText(result.colour, 80) || cleanText(existingProduct?.colour, 80),
     ...(stock === null ? {} : { stock }),
   }
-  return addPriceOptions(details, message)
+  return addPriceOptions(details, message, existingProduct)
 }

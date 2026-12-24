@@ -1,5 +1,12 @@
 import type { Document, ObjectId } from 'mongodb'
-import { describeProductPricing } from '@/lib/pricing'
+import {
+  describeProductPricing,
+  isProfitPercent,
+  maximumProfitPercent,
+  minimumProfitPercent,
+  priceWithProfit,
+} from '@/lib/pricing'
+import type { PriceOption } from '@/lib/product-text'
 
 export const productStatuses = [
   'draft',
@@ -42,6 +49,10 @@ export interface ProductInput {
   isOnSale?: boolean
   compareAtPrice?: number | null
   discountPrice?: number | null
+  /** What the vendor charges. Private: only administrators may see it. */
+  vendorPrice?: number | null
+  /** Profit chosen for this product. Null uses the automatic percentage. */
+  profitPercent?: number | null
 }
 
 export const productAvailabilities = [
@@ -59,6 +70,8 @@ export interface ProductDocument extends ProductInput, Document {
   publishedAt?: Date | null
   whatsappEventIds?: string[]
   whatsappMediaIds?: string[]
+  /** Vendor's price for each storage size. Private, like vendorPrice. */
+  vendorPriceOptions?: PriceOption[]
   soldCount?: number
   ratingAverage?: number
   ratingCount?: number
@@ -198,6 +211,23 @@ export function parseProductInput(
   } else {
     return { error: 'price must be a non-negative integer amount in NGN' }
   }
+  const rawVendorPrice = record.vendorPrice
+  let vendorPrice: number | null = null
+  if (rawVendorPrice !== undefined && rawVendorPrice !== null && rawVendorPrice !== '') {
+    if (typeof rawVendorPrice !== 'number' || !Number.isSafeInteger(rawVendorPrice) || rawVendorPrice <= 0) {
+      return { error: "The vendor's price must be a whole amount in NGN, greater than zero" }
+    }
+    vendorPrice = rawVendorPrice
+  }
+  const rawPercent = record.profitPercent
+  let profitPercent: number | null = null
+  if (rawPercent !== undefined && rawPercent !== null && rawPercent !== '') {
+    if (!isProfitPercent(rawPercent)) {
+      return { error: `Profit must be a whole number from ${minimumProfitPercent} to ${maximumProfitPercent} percent` }
+    }
+    profitPercent = rawPercent
+  }
+  if (vendorPrice !== null) price = priceWithProfit(vendorPrice, profitPercent).price
   if (status === 'published' && (price === null || price <= 0)) {
     return { error: 'Published products must have a price greater than zero' }
   }
@@ -385,6 +415,8 @@ export function parseProductInput(
       ...(typeof record.isOnSale === 'boolean' ? { isOnSale: record.isOnSale } : {}),
       compareAtPrice: compareAtPrice.data,
       discountPrice: discountPrice.data,
+      vendorPrice,
+      profitPercent,
     },
   }
 }
@@ -415,6 +447,9 @@ export function toProductResponse(
       : {}),
     ...(includePrivate && typeof product.lowStockThreshold === 'number'
       ? { lowStockThreshold: product.lowStockThreshold }
+      : {}),
+    ...(includePrivate && typeof product.vendorPrice === 'number'
+      ? { vendorPrice: product.vendorPrice, profitPercent: product.profitPercent ?? null }
       : {}),
     effectivePrice: pricing.effectivePrice,
     discountPercent: pricing.discountPercent,
