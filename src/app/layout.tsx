@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./signed-in.css";
 import "./motion.css";
+import "./price-list.css";
 import { OPEN_GRAPH, SHARE_IMAGE, STORE_DESCRIPTION } from "@/lib/seo";
 import { getSiteUrl } from "@/lib/site-url";
 

@@ -7,7 +7,7 @@ import { useCurrentInView } from '@/hooks/use-current-in-view'
 import { Icon, type IconName } from '@/components/ui/icon'
 
 const items: [string, string, IconName][] = [
-  ['/admin', 'Overview', 'home'], ['/admin/products', 'Products', 'phone'], ['/admin/orders', 'Orders', 'box'], ['/admin/customers', 'Customers', 'users'],
+  ['/admin', 'Overview', 'home'], ['/admin/products', 'Products', 'phone'], ['/admin/price-list', 'Price list', 'list'], ['/admin/orders', 'Orders', 'box'], ['/admin/customers', 'Customers', 'users'],
   ['/admin/categories', 'Categories', 'tag'], ['/admin/inventory', 'Inventory', 'layers'], ['/admin/payments', 'Payments', 'card'],
   ['/admin/whatsapp', 'WhatsApp', 'chat'], ['/admin/analytics', 'Analytics', 'chart'], ['/admin/settings', 'Settings', 'gear'],
 ]

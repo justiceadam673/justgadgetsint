@@ -1,0 +1,49 @@
+.price-list-intro { max-width: 640px; margin: 0 0 22px; color: #55524b; font-size: 16px; line-height: 1.5; }
+.price-tools { display: grid; gap: 14px; margin-bottom: 24px; }
+.price-tools input { width: 100%; max-width: 460px; min-height: 48px; padding: 12px 16px; border: 1px solid #d8d4c8; border-radius: 12px; background: #fff; }
+.price-brands { display: flex; flex-wrap: wrap; gap: 8px; }
+.price-brands button { min-height: 44px; padding: 0 16px; border: 1px solid #d8d4c8; border-radius: 999px; background: #fff; font-size: 14px; font-weight: 700; }
+.price-brands button:hover { border-color: var(--red); }
+.price-brands button[aria-pressed='true'] { border-color: var(--foreground); background: var(--foreground); color: #fff; }
+
+.price-sections { columns: 3 340px; column-gap: 18px; }
+.price-section { break-inside: avoid; margin: 0 0 18px; overflow: hidden; border: 1px solid rgba(17, 17, 15, .1); border-radius: 18px; background: #fff; }
+.price-section header { padding: 16px 18px 14px; background: var(--foreground); color: #fff; }
+.price-section h2 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -.03em; }
+.price-section header p { margin: 4px 0 0; color: rgba(255, 255, 255, .74); font-size: 13px; }
+.price-section ul { margin: 0; padding: 0; list-style: none; }
+.price-section li + li { border-top: 1px solid #eeebe3; }
+.price-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 9px 18px; font-size: 14px; }
+.price-row-name { flex: 1; min-width: 0; font-weight: 600; line-height: 1.35; }
+.price-row-name small { display: block; color: #6f6c64; font-size: 12px; font-weight: 500; }
+.price-row-price { max-width: 50%; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+.price-row-ask { color: var(--red); font-size: 13px; font-weight: 750; }
+a.price-row:hover { background: #faf8f3; }
+a.price-row:hover .price-row-ask { text-decoration: underline; }
+.price-row-hidden { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.admin-frame .price-edit { padding: 0; }
+.price-edit summary { display: flex; justify-content: space-between; gap: 12px; padding: 18px 22px; cursor: pointer; }
+.price-edit summary span { color: #6f6c64; font-size: 14px; }
+.price-edit input:not([type='checkbox']) { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid #d8d4c8; border-radius: 10px; background: #fff; font-size: 15px; }
+.price-edit-heading { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 4px 22px 18px; }
+.price-edit-heading label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }
+.price-edit ul { margin: 0; padding: 0 22px; list-style: none; }
+.price-edit-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(110px, 1fr) minmax(0, 1.2fr) auto auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #eeebe3; }
+.price-edit-row label { display: flex; align-items: center; gap: 7px; font-size: 13px; white-space: nowrap; }
+.price-edit-actions { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 22px 22px; }
+.price-edit-save { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 18px; padding: 14px 0; background: #f1f0eb; }
+.price-edit-save p { margin: 0; font-size: 14px; }
+
+@media (max-width: 760px) {
+  .price-edit-heading { grid-template-columns: 1fr; }
+  .price-edit-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 14px 0; }
+  .price-edit-row > input:first-child { grid-column: 1 / -1; }
+}
+
+/* The menu has one more link now, so small tablets get tighter spacing. */
+@media (min-width: 761px) and (max-width: 860px) {
+  .nav-links { gap: 12px; margin-left: 18px; font-size: 13px; }
+  .nav-personal { gap: 0; margin-left: 10px; }
+  .nav-personal a { padding: 9px 6px; }
+}

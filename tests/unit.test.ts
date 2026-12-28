@@ -9,6 +9,8 @@ import {
   priceWithProfit,
   toKobo,
 } from '../src/lib/pricing'
+import { startingPriceList } from '../src/data/price-list'
+import { describePrice, fullItemName, priceListSchema, searchPriceList } from '../src/lib/price-list'
 import { hashPassword, verifyPassword } from '../src/lib/password'
 import { allowedTransitions, canTransition, generateOrderNumber, storeTransitions } from '../src/lib/order-rules'
 import { isDataDeletionRequest, parseIntent, searchTerms } from '../src/lib/whatsapp-intents'
@@ -600,4 +602,23 @@ test('store details for Google name the store and only list a phone number that 
   assert.match(JSON.stringify(data), /\+2348012345678/)
   assert.doesNotMatch(JSON.stringify(storeJsonLd('https://example.com', '')), /contactPoint/)
   assert.doesNotMatch(jsonLdHtml({ name: '</script>' }).__html, /</)
+})
+
+test('the price list opens valid, and shoppers can find a model by typing part of it', () => {
+  assert.deepEqual(priceListSchema.parse(startingPriceList), startingPriceList)
+  const names = (query: string, brand?: string) => searchPriceList(startingPriceList, query, brand).flatMap((s) => s.items.map((i) => i.name))
+  assert.deepEqual(names('samsung s22'), ['S22 (256GB)'])
+  assert.deepEqual(names('iphone 14 pro max 128'), ['iPhone 14 Pro Max (128GB, Sealed)'])
+  assert.deepEqual(names('s22', 'iPhone'), [])
+  assert.equal(names('8gb').includes('A35 (128GB)'), false)
+})
+
+test('price list items describe their price and name the way a shopper would ask', () => {
+  const item = { name: 'A05 (128GB, 4GB RAM)', price: 158_000, andAbove: false, note: '' }
+  assert.equal(describePrice(item), '₦158,000')
+  assert.equal(describePrice({ ...item, andAbove: true }), '₦158,000 and above')
+  assert.equal(describePrice({ ...item, price: null }), 'Ask for price')
+  assert.equal(fullItemName({ brand: 'Samsung', title: 'Samsung A series' }, item), 'Samsung A05 (128GB, 4GB RAM)')
+  assert.equal(fullItemName({ brand: 'Tecno', title: 'Tecno' }, { name: 'Tecno Pova 7 Pro' }), 'Tecno Pova 7 Pro')
+  assert.equal(priceListSchema.safeParse([{ brand: 'Tecno', title: 'Tecno', note: '', items: [{ ...item, price: 0 }] }]).success, false)
 })
