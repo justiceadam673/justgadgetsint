@@ -11,7 +11,7 @@ export const startingPriceList: PriceList = [
       { name: 'iPhone 16 Pro Max (512GB)', price: 1_450_000, andAbove: false, note: '' },
       { name: 'iPhone 16 (128GB, Active)', price: 920_000, andAbove: false, note: '' },
       { name: 'iPhone 16 (256GB, Active)', price: 970_000, andAbove: false, note: '' },
-      { name: 'iPhone 15 Pro Max (256GB)', price: 1_320_000, andAbove: false, note: '' },
+      { name: 'iPhone 15 Pro Max (256GB)', price: null, andAbove: false, note: '' },
       { name: 'iPhone 15 Pro (256GB)', price: 920_000, andAbove: false, note: '' },
       { name: 'iPhone 15 Pro (128GB)', price: 875_000, andAbove: false, note: '' },
       { name: 'iPhone 15 (128GB, Non-Display)', price: 650_000, andAbove: false, note: '' },
@@ -78,6 +78,17 @@ export const startingPriceList: PriceList = [
   },
   {
     brand: 'Samsung',
+    title: 'Samsung flagship',
+    note: 'Brand new in box (Sabuwa a Kwali)',
+    items: [
+      { name: 'Fold 5 (512GB)', price: 790_000, andAbove: false, note: '' },
+      { name: 'S23 Ultra (256GB)', price: 680_000, andAbove: false, note: '' },
+      { name: 'S24 Ultra (256GB)', price: 950_000, andAbove: false, note: '' },
+      { name: 'S25 Ultra (256GB)', price: null, andAbove: false, note: '' },
+    ],
+  },
+  {
+    brand: 'Samsung',
     title: 'Samsung A series',
     note: 'Brand new in box (Sabuwa a Kwali)',
     items: [
@@ -105,7 +116,7 @@ export const startingPriceList: PriceList = [
       { name: 'A56 (256GB, 8GB RAM)', price: 508_000, andAbove: false, note: '' },
       { name: 'A56 (256GB, 12GB RAM)', price: 545_000, andAbove: false, note: '' },
       { name: 'A57 (256GB, 8GB RAM)', price: 608_000, andAbove: false, note: 'New' },
-      { name: 'A57 (256GB, 12GB RAM)', price: 445_000, andAbove: false, note: 'New' },
+      { name: 'A57 (256GB, 12GB RAM)', price: 620_000, andAbove: false, note: 'New' },
     ],
   },
   {
