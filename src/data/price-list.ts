@@ -11,7 +11,7 @@ export const startingPriceList: PriceList = [
       { name: 'iPhone 16 Pro Max (512GB)', price: 1_450_000, andAbove: false, note: '' },
       { name: 'iPhone 16 (128GB, Active)', price: 920_000, andAbove: false, note: '' },
       { name: 'iPhone 16 (256GB, Active)', price: 970_000, andAbove: false, note: '' },
-      { name: 'iPhone 15 Pro Max (256GB)', price: null, andAbove: false, note: '' },
+      { name: 'iPhone 15 Pro Max (256GB)', price: 1_026_000, andAbove: false, note: '' },
       { name: 'iPhone 15 Pro (256GB)', price: 920_000, andAbove: false, note: '' },
       { name: 'iPhone 15 Pro (128GB)', price: 875_000, andAbove: false, note: '' },
       { name: 'iPhone 15 (128GB, Non-Display)', price: 650_000, andAbove: false, note: '' },
@@ -84,7 +84,7 @@ export const startingPriceList: PriceList = [
       { name: 'Fold 5 (512GB)', price: 790_000, andAbove: false, note: '' },
       { name: 'S23 Ultra (256GB)', price: 680_000, andAbove: false, note: '' },
       { name: 'S24 Ultra (256GB)', price: 950_000, andAbove: false, note: '' },
-      { name: 'S25 Ultra (256GB)', price: null, andAbove: false, note: '' },
+      { name: 'S25 Ultra (256GB)', price: 1_160_000, andAbove: false, note: '' },
     ],
   },
   {
