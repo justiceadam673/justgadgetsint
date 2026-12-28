@@ -18,6 +18,7 @@ const paths = {
   users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.7-3.6 3.2-5.5 6.5-5.5s5.8 1.9 6.5 5.5M16 5a3.5 3.5 0 0 1 0 6.5M18 15c1.9.8 3.1 2.5 3.5 5" /></>,
   tag: <><path d="M3.5 12.5V4h8.5l8.5 8.5-8.5 8.5-8.5-8.5Z" /><circle cx="8" cy="8.5" r="1.2" /></>,
   layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 12.5 9 5 9-5" /></>,
+  list: <path d="M4 6h10M4 12h10M4 18h10M18 6h2M18 12h2M18 18h2" />,
   chat: <path d="M4 20l1.3-4A8 8 0 1 1 8.5 19L4 20Z" />,
   chart: <path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" />,
   gear: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,

@@ -695,7 +695,7 @@ footer p { margin: 0; }
 .footer-brand { color: var(--foreground); }
 
 @media (max-width: 980px) {
-  .nav-links { margin-left: 28px; gap: 20px; }
+  .nav-links { margin-left: 24px; gap: 16px; white-space: nowrap; }
   .hero { grid-template-columns: 1fr 0.92fr; min-height: 560px; }
   .hero h1 { font-size: clamp(58px, 9vw, 88px); }
   .hero-visual { height: 530px; }

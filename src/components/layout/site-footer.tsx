@@ -15,6 +15,7 @@ export function SiteFooter({ whatsapp }: { whatsapp?: string }) {
         <div>
           <h3>Shop</h3>
           <Link href="/products">All products</Link>
+          <Link href="/price-list">Price list</Link>
           <Link href="/deals">Deals</Link>
           <Link href="/cart">Cart</Link>
         </div>

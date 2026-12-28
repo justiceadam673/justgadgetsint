@@ -12,6 +12,7 @@ import type { PublicUser } from '@/types/user'
 const links = [
   { href: '/', label: 'Home' },
   { href: '/products', label: 'Products' },
+  { href: '/price-list', label: 'Price list' },
   { href: '/deals', label: 'Deals' },
   { href: '/why-us', label: 'Why Us' },
   { href: '/support', label: 'Support' },
@@ -23,6 +24,7 @@ const personalLinks = [
   { href: '/account/orders', label: 'My orders', count: 'activeCount' },
   { href: '/account/wishlist', label: 'Wishlist', count: 'wishlistCount' },
   { href: '/products', label: 'Shop' },
+  { href: '/price-list', label: 'Price list' },
   { href: '/assistant', label: 'Ask AI' },
 ] as const
 
