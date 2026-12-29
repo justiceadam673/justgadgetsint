@@ -30,17 +30,15 @@ export function isAdminSessionConfigured() {
   )
 }
 
-export function createAdminSession(password: string) {
+export function matchesEnvAdminPassword(password: string) {
   const expectedPassword = process.env.ADMIN_PASSWORD
+  return Boolean(expectedPassword && matchesSecret(expectedPassword, password))
+}
+
+/** Signs a new admin session. Check the password first (see checkAdminPassword). */
+export function createAdminSession() {
   const secret = process.env.AUTH_SECRET
-  if (
-    !expectedPassword ||
-    !secret ||
-    secret.length < 32 ||
-    !matchesSecret(expectedPassword, password)
-  ) {
-    return null
-  }
+  if (!secret || secret.length < 32) return null
 
   const expiresAt = Math.floor(Date.now() / 1000) + sessionDurationSeconds
   const payload = Buffer.from(JSON.stringify({ expiresAt })).toString('base64url')

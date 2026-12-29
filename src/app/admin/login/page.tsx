@@ -31,6 +31,7 @@ export default function AdminLoginPage() {
       <form className="admin-panel login-panel" onSubmit={submit}>
         <h1>Admin sign in</h1>
         <PasswordField label="Admin password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+        <p className="admin-forgot"><Link href="/admin/forgot-password">Forgot password?</Link></p>
         <button className="primary-button" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         {error && <p className="admin-error" role="alert">{error}</p>}
         <p className="jg-muted">Staff accounts with the ADMIN role can also <Link href="/login?next=/admin">sign in here</Link>.</p>

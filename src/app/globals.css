@@ -1611,3 +1611,6 @@ body {
 .password-control button:hover { color: var(--foreground); }
 .password-control button:focus-visible { outline: 2px solid var(--red); outline-offset: -4px; }
 .password-control svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.admin-forgot { margin: -8px 0 0; text-align: right; font-size: 14px; }
+.admin-forgot a { color: var(--red); font-weight: 600; }

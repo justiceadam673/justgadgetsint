@@ -19,6 +19,7 @@ export async function ensureCommerceIndexes() {
         db.collection('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
         db.collection('sessions').createIndex({ userId: 1 }),
         db.collection('password_resets').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+        db.collection('admin_password_resets').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
         db.collection('orders').createIndex({ orderNumber: 1 }, { unique: true }),
         db.collection('orders').createIndex(
           { idempotencyKey: 1 },
