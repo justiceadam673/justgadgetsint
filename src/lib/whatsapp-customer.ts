@@ -7,6 +7,10 @@ import { initializePayment } from '@/lib/payments'
 import { isPaystackConfigured } from '@/lib/paystack'
 import { priceItems } from '@/lib/cart'
 import { rateLimit } from '@/lib/rate-limit'
+import { getPriceList } from '@/lib/price-list-store'
+import { answerFromPriceList } from '@/lib/price-list-answers'
+import { correctGadgetNames } from '@/lib/gadget-spelling'
+import { getSupportWhatsApp, safely } from '@/lib/store-info'
 import { getSettings, computeDeliveryFee } from '@/lib/settings'
 import { getSiteUrl } from '@/lib/site-url'
 import { isDataDeletionRequest, parseIntent, searchTerms } from '@/lib/whatsapp-intents'
@@ -33,6 +37,8 @@ const helpText = [
   'Welcome to JUSTGadget 👋',
   '',
   'Type what you are looking for (e.g. "iPhone 13", "laptop", "earbuds") and I will search our live catalogue.',
+  '',
+  'Send PRICE LIST for our phone and laptop prices.',
   '',
   'Then:',
   '• ADD 1 – add result #1 to your order',
@@ -206,12 +212,27 @@ export async function handleCustomerMessage(event: WhatsAppQueuedMessage) {
       return
     }
     case 'search': {
-      const terms = searchTerms(intent.query)
-      if (!terms) {
+      const list = (await safely(getPriceList, null))?.sections ?? []
+      const site = getSiteUrl()
+      // The whole message is read here, because the website's "Ask" messages are longer than a search.
+      const priced = answerFromPriceList(text, list, site ? `see ${site}/price-list` : 'visit our website')
+      const support = priced ? await getSupportWhatsApp() : ''
+      const priceText = priced
+        ? `${priced}\n\nPrices can change. ${support ? `To confirm or order, message our team: https://wa.me/${support}` : 'Please confirm with our team before you pay.'}`
+        : ''
+      const terms = searchTerms(correctGadgetNames(intent.query, list))
+      if (!terms && !priced) {
         await reply(helpText)
         return
       }
-      const { products } = await queryProducts({ q: terms, limit: 5, sort: 'popular' })
+      const { products } = terms ? await queryProducts({ q: terms, limit: 5, sort: 'popular' }) : { products: [] }
+      if (!products.length && priced) {
+        // Price list items cannot be added by number, so an old search must not answer "ADD 1".
+        session.lastResults = []
+        await save(session)
+        await reply(priceText)
+        return
+      }
       if (!products.length) {
         // Try each word on its own before giving up.
         const words = terms.split(' ').filter((w) => w.length > 2)
@@ -234,7 +255,7 @@ export async function handleCustomerMessage(event: WhatsAppQueuedMessage) {
       }
       session.lastResults = products.map((p) => p.id)
       await save(session)
-      await reply(`Here is what we have:\n\n${products.map((p, i) => productLine(i + 1, p)).join('\n\n')}\n\nReply ADD <number> to order.`)
+      await reply(`Here is what we have:\n\n${products.map((p, i) => productLine(i + 1, p)).join('\n\n')}\n\nReply ADD <number> to order.${priceText ? `\n\n${priceText}` : ''}`)
       return
     }
   }

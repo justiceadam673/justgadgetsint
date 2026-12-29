@@ -1,9 +1,11 @@
+import { readBudget } from '@/lib/budget'
 import { formatNaira } from '@/lib/catalog'
 import type { AssistantContext, ChatMessage } from '@/lib/assistant'
 import { answerAboutDevices } from '@/lib/device-answers'
 import { findDevices } from '@/lib/devices'
+import { correctGadgetNames } from '@/lib/gadget-spelling'
 import { buyingAdvice, deviceTypeIn, findGuide } from '@/lib/gadget-guides'
-import { describePriceRange, describeRows, describeWholeList, findPricedModels } from '@/lib/price-list-answers'
+import { describePriceRange, describeRows, describeWholeList, findCloseModels, findPricedModels } from '@/lib/price-list-answers'
 import type { ProductResponse } from '@/lib/products'
 
 /**
@@ -21,17 +23,6 @@ function terms(value: string) {
   return (value.toLowerCase().match(/[a-z0-9]+/g) ?? []).map((word) =>
     word.length > 3 ? word.replace(/s$/, '') : word,
   )
-}
-
-/** Reads "under 300k", "₦300,000" or "1.2m" as an amount in naira. */
-export function readBudget(message: string) {
-  const match = message
-    .toLowerCase()
-    .match(/(₦|ngn|naira|under|below|budget(?: of| is)?|less than|up to|max(?:imum)?)?\s*₦?\s*(\d[\d,]*(?:\.\d+)?)\s*(k|m|million|thousand)?\b/)
-  if (!match || (!match[1] && !match[3])) return null
-  const unit = match[3]?.startsWith('m') ? 1_000_000 : match[3] ? 1_000 : 1
-  const amount = Number(match[2].replace(/,/g, '')) * unit
-  return amount >= 1_000 ? amount : null
 }
 
 function searchProducts(products: ProductResponse[], message: string) {
@@ -65,8 +56,9 @@ const orderStatusText: Record<string, string> = {
   READY_FOR_DISPATCH: 'packed and ready to ship',
 }
 
-export function answerWithoutAI(message: string, context: AssistantContext, history: ChatMessage[] = []) {
+export function answerWithoutAI(asked: string, context: AssistantContext, history: ChatMessage[] = []) {
   const { products, settings, shopper, supportWhatsApp, priceList = [] } = context
+  const message = correctGadgetNames(asked, priceList)
   const text = message.toLowerCase()
   const contact = supportWhatsApp
     ? `our team on WhatsApp at +${supportWhatsApp}`
@@ -114,7 +106,7 @@ export function answerWithoutAI(message: string, context: AssistantContext, hist
     )
   }
   // "How much is it?" refers to the model named earlier in the chat.
-  const asksPrice = /how much|\bprices?\b|\bcost/.test(text)
+  const asksPrice = /how much|\bprices?\b|\bcost|\bnawa\b/.test(text) // "Nawa" is "how much" in Hausa.
   const pointsBack = asksPrice && text.length < 80 && /\b(it|its|that|this|they|them|one)\b/.test(text)
   let listed = findPricedModels(message, priceList)
   if (!listed.length && pointsBack) {
@@ -164,6 +156,10 @@ export function answerWithoutAI(message: string, context: AssistantContext, hist
   // A listed product is a better answer than library specs when the shopper wants to buy.
   const wantsToBuy = /how much|price|\bcost|do you (have|sell)|in stock|available|\bbuy\b/.test(text)
   if (wantsToBuy && listed.length) return priceReply()
+  if (wantsToBuy && !searchProducts(products, message).exact) {
+    const close = findCloseModels(message, priceList)
+    if (close.length) return say(`That exact model is not on our price list. The closest we have:\n${describeRows(close)}\n\n${confirm}`)
+  }
   if (namesDevice && (wantsToBuy || !named.mentions.length)) {
     const { found, exact } = searchProducts(products, message)
     if (found.length && exact) return say('Here is what we have:', found)
