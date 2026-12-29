@@ -14,6 +14,7 @@ import { findDevices } from '@/lib/devices'
 import { assertSameOrigin, getSessionUser, isAdminRequestContext } from '@/lib/auth'
 import { listOrdersForUser } from '@/lib/orders'
 import { isPaystackConfigured } from '@/lib/paystack'
+import { getPriceList } from '@/lib/price-list-store'
 import { rateLimit } from '@/lib/rate-limit'
 import { defaultSettings, getSettings } from '@/lib/settings'
 import { getSupportWhatsApp, safely } from '@/lib/store-info'
@@ -127,10 +128,11 @@ export async function POST(request: Request) {
     console.error('Failed to load the assistant product catalog:', error)
     return errorResponse('Unable to load current product information', 503)
   }
-  const [settings, supportWhatsApp, shopper] = await Promise.all([
+  const [settings, supportWhatsApp, shopper, priceList] = await Promise.all([
     safely(getSettings, defaultSettings),
     getSupportWhatsApp(),
     loadShopper(),
+    safely(getPriceList, null),
   ])
 
   const chatText = [...parsed.history.slice(-4).map((item) => item.content), parsed.message].join(' ')
@@ -138,6 +140,8 @@ export async function POST(request: Request) {
     products,
     detailed: pickDetailedProducts(products, chatText),
     devices: findDevices(chatText).mentions.flatMap((mention) => mention.options.slice(0, 4)).slice(0, 8),
+    priceList: priceList?.sections,
+    chatText,
     settings,
     supportWhatsApp,
     paymentsReady: isPaystackConfigured(),

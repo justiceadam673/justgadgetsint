@@ -3,6 +3,7 @@ import type { AssistantContext, ChatMessage } from '@/lib/assistant'
 import { answerAboutDevices } from '@/lib/device-answers'
 import { findDevices } from '@/lib/devices'
 import { buyingAdvice, deviceTypeIn, findGuide } from '@/lib/gadget-guides'
+import { describePriceRange, describeRows, describeWholeList, findPricedModels } from '@/lib/price-list-answers'
 import type { ProductResponse } from '@/lib/products'
 
 /**
@@ -65,7 +66,7 @@ const orderStatusText: Record<string, string> = {
 }
 
 export function answerWithoutAI(message: string, context: AssistantContext, history: ChatMessage[] = []) {
-  const { products, settings, shopper, supportWhatsApp } = context
+  const { products, settings, shopper, supportWhatsApp, priceList = [] } = context
   const text = message.toLowerCase()
   const contact = supportWhatsApp
     ? `our team on WhatsApp at +${supportWhatsApp}`
@@ -112,6 +113,27 @@ export function answerWithoutAI(message: string, context: AssistantContext, hist
       'Before buying any used phone:\n- Dial *#06# and make sure the IMEI matches the one in Settings.\n- Check that it is signed out of the old owner’s iCloud or Google account.\n- Test the screen, cameras, speakers, charging and calls.\nWe check the IMEI of the phones we sell.',
     )
   }
+  // "How much is it?" refers to the model named earlier in the chat.
+  const asksPrice = /how much|\bprices?\b|\bcost/.test(text)
+  const pointsBack = asksPrice && text.length < 80 && /\b(it|its|that|this|they|them|one)\b/.test(text)
+  let listed = findPricedModels(message, priceList)
+  if (!listed.length && pointsBack) {
+    for (const item of history.filter(({ role }) => role === 'user').reverse()) {
+      listed = findPricedModels(item.content, priceList)
+      if (listed.length) break
+    }
+  }
+  const confirm = `Prices can change, so please confirm with ${contact} before you pay.`
+  const priceReply = () => {
+    const { found, exact } = searchProducts(products, message)
+    const own = exact ? found : []
+    return say(`${own.length ? 'We have this in the shop, shown below. ' : ''}On our price list:\n${describeRows(listed)}\n\n${confirm}`, own)
+  }
+  if (asksPrice && listed.length && !/deliver|shipping|ship to/.test(text)) return priceReply()
+  if (priceList.length && /price ?list|list of prices/.test(text)) {
+    return say(`Open Price list in the menu to see every item. In short:\n${describeWholeList(priceList)}\n\nTell me a model and I will give you its price. ${confirm}`)
+  }
+
   if (/deliver|shipping|ship to|pay\b|payment|checkout|how.{0,25}(order|buy|purchase)/.test(text)) {
     const states = Object.entries(settings.stateDeliveryFees)
     const named = states.find(([state]) => text.includes(state.toLowerCase()))
@@ -141,11 +163,13 @@ export function answerWithoutAI(message: string, context: AssistantContext, hist
 
   // A listed product is a better answer than library specs when the shopper wants to buy.
   const wantsToBuy = /how much|price|\bcost|do you (have|sell)|in stock|available|\bbuy\b/.test(text)
+  if (wantsToBuy && listed.length) return priceReply()
   if (namesDevice && (wantsToBuy || !named.mentions.length)) {
     const { found, exact } = searchProducts(products, message)
     if (found.length && exact) return say('Here is what we have:', found)
   }
   const aboutDevice = answerAboutDevices(message, history, context)
+  if (aboutDevice && !named.mentions.length && !aboutDevice.items.length && listed.length) return priceReply()
   if (aboutDevice) {
     const help = !named.mentions.length && !aboutDevice.items.length && named.unknown.length ? ` You can ask ${contact}, or tell me your budget and I can suggest something else.` : ''
     return say(aboutDevice.reply + help, aboutDevice.items)
@@ -160,12 +184,13 @@ export function answerWithoutAI(message: string, context: AssistantContext, hist
       .slice(0, 4)
     const kind = advice.type === 'phone' ? 'phones' : 'laptops'
     const within = budget ? ` within ${formatNaira(budget)}` : ''
+    const range = describePriceRange(message, priceList, budget)
     return say(
       [
         `${advice.title}:\n${advice.advice.map((line) => `- ${line}`).join('\n')}`,
         `Models worth looking at: ${advice.examples.join(', ')}. Ask me about any of them.`,
-        fits.length
-          ? `The ${kind} we have in stock${within} are below. Compare them with the points above.`
+        fits.length || range
+          ? [fits.length ? `The ${kind} we have in stock${within} are below. Compare them with the points above.` : '', range].filter(Boolean).join('\n\n')
           : `We have no ${kind} in stock${within} right now. Ask ${contact} what is coming.`,
       ].join('\n\n'),
       fits,
@@ -177,13 +202,16 @@ export function answerWithoutAI(message: string, context: AssistantContext, hist
   const guide = asksForAdvice || /\bwhat\b|\bhow\b|\bis\b|\benough\b|\bneed\b|\bor\b|\bmy\b/.test(text) ? findGuide(message) : null
   if (guide) return say(guide)
   if (!asksForAdvice) {
-    const { found, budget, named, exact } = searchProducts(products, message)
-    if (found.length) {
+    const { found, budget, named: asksForKind, exact } = searchProducts(products, message)
+    const range = namesDevice ? '' : describePriceRange(message, priceList, budget)
+    const withRange = (reply: string) => (range ? `${reply}\n\n${range}` : reply)
+    if (found.length && (exact || !range)) {
       const within = budget ? ` within ${formatNaira(budget)}` : ''
-      if (!named) return say(`Here are some of our gadgets${within}:`, found)
-      if (exact) return say(`Here is what we have${within}:`, found)
+      if (!asksForKind) return say(withRange(`Here are some of our gadgets${within}:`), found)
+      if (exact) return say(withRange(`Here is what we have${within}:`), found)
       return say(`I could not find an exact match. The closest we have${within}:`, found)
     }
+    if (range) return say(`${range}\n\n${confirm}`)
     return say(
       products.length
         ? `I could not find a match in our store right now. Ask ${contact} and they can check for you.`
