@@ -19,7 +19,7 @@ export const brandWords = new Set(
   'apple iphone samsung galaxy google pixel tecno camon spark phantom infinix itel redmi xiaomi poco oppo vivo realme oneplus nokia huawei honor nothing motorola sony gionee umidigi blackview dell latitude inspiron vostro precision xps hp elitebook probook zbook pavilion envy spectre omen lenovo thinkpad ideapad legion asus vivobook zenbook acer aspire swift nitro toshiba macbook surface msi'.split(' '),
 )
 /** Words that change which model is meant, so "iPhone 13 Ultra" is never read as "iPhone 13". */
-const variantWords = new Set('pro max plus ultra mini lite fe edge neo core prime premier air active turbo'.split(' '))
+export const variantWords = new Set('pro max plus ultra mini lite fe edge neo core prime premier air active turbo'.split(' '))
 const connectors = new Set('and or vs versus with to than from'.split(' '))
 
 /** Turns "S21+", "iPhone13ProMax" and "9th gen" into the same words the library uses. */
@@ -125,7 +125,7 @@ export interface DeviceMention {
 }
 
 /** Lets "iPhone 13 and 14 Pro" name two iPhones. */
-function repeatFamily(words: string[]) {
+export function repeatFamily(words: string[]) {
   const out: string[] = []
   let family: string[] = []
   words.forEach((word, i) => {

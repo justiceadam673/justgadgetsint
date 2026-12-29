@@ -2,7 +2,10 @@ import { formatNaira } from '@/lib/catalog'
 import type { AssistantContext, ChatMessage } from '@/lib/assistant'
 import { brandWords, devices, deviceWords, findDevices, intelGenerations, spec, specNumber, type Device } from '@/lib/devices'
 import { needFor } from '@/lib/gadget-guides'
+import { describeRows, findPricedModels } from '@/lib/price-list-answers'
 import type { ProductResponse } from '@/lib/products'
+
+type Stock = Pick<AssistantContext, 'products' | 'priceList'>
 
 export interface DeviceAnswer {
   reply: string
@@ -91,7 +94,15 @@ function inStockFor(device: Device, products: ProductResponse[]) {
     .sort((a, b) => Number(b.inStock) - Number(a.inStock))
 }
 
-function stockLine(chosen: Device[], products: ProductResponse[]) {
+function stockLine(chosen: Device[], stock: Stock) {
+  const { items, line } = productLine(chosen, stock.products)
+  const rows = [...new Set(chosen.flatMap((device) => findPricedModels(device.name, stock.priceList ?? [])))]
+  if (!rows.length) return { items, line }
+  const listed = `On our price list:\n${describeRows(rows)}\nPlease confirm the price and availability with us before you pay.`
+  return { items, line: items.some((item) => item.inStock) ? `${line}\n\n${listed}` : listed }
+}
+
+function productLine(chosen: Device[], products: ProductResponse[]) {
   const items = [...new Set(chosen.flatMap((device) => inStockFor(device, products)))]
   const available = items.filter((item) => item.inStock)
   if (available.length) {
@@ -106,11 +117,11 @@ function stockLine(chosen: Device[], products: ProductResponse[]) {
   return { items, line: chosen.length > 1 ? 'We do not have these listed in our store right now.' : 'We do not have it listed in our store right now.' }
 }
 
-function describe(device: Device, products: ProductResponse[], thisYear: number, message: string): DeviceAnswer {
+function describe(device: Device, store: Stock, thisYear: number, message: string): DeviceAnswer {
   const text = message.toLowerCase()
   const judge = /good|worth|should i|okay|better|still|reliable/.test(text)
   const buying = /how much|price|\bcost|do you (have|sell)|in stock|available|\bbuy\b/.test(text)
-  const stock = stockLine([device], products)
+  const stock = stockLine([device], store)
   const notes = goodToKnow(device, thisYear)
   const specs = [label(device), ...device.specs.map((line) => `- ${line}`)]
   const advice = notes.length ? ['Good to know:', ...notes.map((note) => `- ${note}`)] : []
@@ -145,7 +156,7 @@ function strengths(device: Device, others: Device[]) {
   return points
 }
 
-function compare(chosen: Device[], products: ProductResponse[], wanted: string[]): DeviceAnswer {
+function compare(chosen: Device[], store: Stock, wanted: string[]): DeviceAnswer {
   const order = ['Screen', 'Processor', 'Graphics', 'RAM', 'Storage', 'Battery', 'Charging', 'Back camera', 'Front camera', 'Network', 'Memory card', 'Water resistance', 'Software', 'Weight']
   const labels = (wanted.length ? wanted : order).filter((name) => chosen.filter((device) => spec(device, name)).length > 1)
   const parts = [chosen.map(label).join(' vs ')]
@@ -165,20 +176,20 @@ function compare(chosen: Device[], products: ProductResponse[], wanted: string[]
       parts.push('iPhones do more with a smaller battery and less RAM, so do not judge those two numbers alone. Choose by the system you prefer, the condition and the price.')
     }
   }
-  const stock = stockLine(chosen, products)
+  const stock = stockLine(chosen, store)
   parts.push(`${stock.line}\n${checkNote}`)
   return { reply: parts.join('\n\n'), items: stock.items }
 }
 
-function chooseOne(options: Device[], asked: string, products: ProductResponse[]): DeviceAnswer {
+function chooseOne(options: Device[], asked: string, store: Stock): DeviceAnswer {
   const newestFirst = [...options].sort((a, b) => (b.year ?? 0) - (a.year ?? 0))
   const shown = newestFirst.slice(0, 12)
-  const stock = stockLine(options, products)
+  const stock = stockLine(options, store)
   return {
     reply: [
       `There is more than one model called “${asked}”. Which one do you mean?`,
       shown.map((device) => `- ${label(device)}`).join('\n') + (options.length > shown.length ? `\nand ${options.length - shown.length} older ones.` : ''),
-      stock.items.length ? stock.line : '',
+      stock.items.length || stock.line.startsWith('On our price list') ? stock.line : '',
     ]
       .filter(Boolean)
       .join('\n\n'),
@@ -223,19 +234,19 @@ export function answerAboutDevices(message: string, history: ChatMessage[], cont
   const settled = mentions.map((mention) => settle(mention.options))
   const unclear = settled.findIndex((device) => device === null)
   if (unclear >= 0) {
-    const answer = chooseOne(mentions[unclear].options, mentions[unclear].asked, context.products)
+    const answer = chooseOne(mentions[unclear].options, mentions[unclear].asked, context)
     return { ...answer, reply: [missing, answer.reply].filter(Boolean).join('\n\n') }
   }
   const chosen = [...new Set(settled.filter((device) => device !== null))].slice(0, 3)
 
   let answer: DeviceAnswer
   if (chosen.length > 1) {
-    answer = compare(chosen, context.products, wanted)
+    answer = compare(chosen, context, wanted)
   } else {
     const device = chosen[0]
     const lines = wanted.map((name) => (spec(device, name) ? `- ${name}: ${spec(device, name)}` : '')).filter(Boolean)
     if (wanted.length) {
-      const stock = stockLine([device], context.products)
+      const stock = stockLine([device], context)
       answer = {
         reply: [
           lines.length
@@ -246,7 +257,7 @@ export function answerAboutDevices(message: string, history: ChatMessage[], cont
         items: stock.items,
       }
     } else {
-      answer = describe(device, context.products, thisYear, message)
+      answer = describe(device, context, thisYear, message)
     }
   }
   return { ...answer, reply: [missing, answer.reply].filter(Boolean).join('\n\n') }

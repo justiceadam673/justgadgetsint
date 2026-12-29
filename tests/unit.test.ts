@@ -613,6 +613,46 @@ test('the price list opens valid, and shoppers can find a model by typing part o
   assert.equal(names('8gb').includes('A35 (128GB)'), false)
 })
 
+test('built-in responder: answers from the price list, and never with another model’s price', () => {
+  const products = [listed({}), listed({ name: 'HP EliteBook 840', slug: 'hp', brand: 'HP', category: 'Laptops', price: 300_000 })]
+  const context: AssistantContext = {
+    products, detailed: products, priceList: startingPriceList, settings: defaultSettings,
+    supportWhatsApp: '234800', paymentsReady: true, shopper: null, today: '2026-12-29',
+  }
+  const ask = (message: string, history: string[] = []) =>
+    answerWithoutAI(message, context, history.map((content) => ({ role: 'user' as const, content })))
+  const prices = (message: string, history?: string[]) => ask(message, history).reply.match(/: ₦[\d,]+/g)?.map((p) => p.slice(2)) ?? []
+
+  assert.deepEqual(prices('how much is iphone 13 pro max 256gb'), ['₦655,000'])
+  assert.deepEqual(prices('Iphone13promax price'), ['₦655,000', '₦610,000'])
+  assert.deepEqual(prices('price of samsung a57'), ['₦608,000', '₦620,000'])
+  assert.deepEqual(prices('do you have S23 ultra'), ['₦680,000'])
+  assert.deepEqual(prices('Tecno Camon 50 pro how much'), ['₦525,000'])
+  assert.deepEqual(prices('how much can I buy redmi note 14 pro+ 512gb'), ['₦555,000'])
+  assert.deepEqual(prices('how much is it?', ['is the pixel 7a good']), ['₦275,000'])
+  assert.deepEqual(prices('chromebook price').length, 3)
+  assert.deepEqual(prices('oppo a57 price'), [])
+  assert.deepEqual(prices('how much is iphone 13 mini'), [])
+  assert.deepEqual(prices('how much is iphone 7'), [])
+  assert.match(ask('how much is samsung a16 128gb').reply, /no warranty[^]*₦190,000[^]*A series/)
+  assert.match(ask('iphone 14 pro').reply, /On our price list[^]*₦650,000/)
+  assert.doesNotMatch(ask('iphone 14 pro').reply, /do not have it listed/)
+  assert.deepEqual(ask('how much is the iPhone 13?').productSlugs, ['iphone-13'])
+  assert.match(ask('phones under 150k').reply, /within ₦150,000[^]*₦150,000/)
+  assert.match(ask('how much are your laptops').reply, /Geobook: ₦102,000/)
+  assert.match(ask('do you have tablets').reply, /Tab A9\+[^]*₦345,000/)
+  assert.match(ask('samsung phones price').reply, /items for Samsung, ₦119,500 to ₦1,160,000/)
+  assert.match(ask('send me your price list').reply, /iPhone: ₦190,000 to ₦1,450,000/)
+  assert.match(ask('how much is delivery for iphone 13').reply, /delivery fee/i)
+})
+
+test('assistant: the AI prompt carries only the price list items the chat is about', () => {
+  const prompt = promptFor([], { priceList: startingPriceList, chatText: 'how much is iphone 13 pro' })
+  assert.match(prompt, /iPhone 13 Pro \(256GB, Non-Display\)[^}]*₦555,000/)
+  assert.doesNotMatch(prompt, /iPhone 13 Pro Max|Redmi 15C/)
+  assert.doesNotMatch(promptFor([]), /PRICE LIST:/)
+})
+
 test('price list items describe their price and name the way a shopper would ask', () => {
   const item = { name: 'A05 (128GB, 4GB RAM)', price: 158_000, andAbove: false, note: '' }
   assert.equal(describePrice(item), '₦158,000')
