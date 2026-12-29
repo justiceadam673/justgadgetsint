@@ -11,7 +11,7 @@ export type Intent =
 /** Deterministic command parsing: money-affecting actions never depend on an AI guess. */
 export function parseIntent(raw: string): Intent {
   const text = raw.trim().toLowerCase().replace(/\s+/g, ' ')
-  if (/^(hi|hello|hey|menu|help|start|\?)$/.test(text)) return { type: 'help' }
+  if (/^(hi|hello|hey|menu|help|start|\?|((hi|hello|hey),? )?good (day|morning|afternoon|evening))[.!]*$/.test(text)) return { type: 'help' }
   if (/^(cart|basket|my cart)$/.test(text)) return { type: 'cart' }
   if (/^(checkout|order|buy|buy now|place order)$/.test(text)) return { type: 'checkout' }
   if (/^(confirm|yes confirm|confirm order)$/.test(text)) return { type: 'confirm' }
@@ -28,7 +28,7 @@ export function isDataDeletionRequest(raw: string) {
   return /^(please )?(delete|remove|erase) (all )?my (personal )?(data|information|info|account)( please)?[.!]*$/i.test(raw.trim().replace(/\s+/g, ' '))
 }
 
-const STOP_WORDS = new Set(['do', 'you', 'have', 'any', 'the', 'a', 'an', 'i', 'want', 'need', 'looking', 'for', 'is', 'are', 'there', 'price', 'of', 'how', 'much', 'show', 'me', 'please', 'available', 'in', 'stock', 'got'])
+const STOP_WORDS = new Set(['do', 'you', 'have', 'any', 'the', 'a', 'an', 'i', 'want', 'need', 'looking', 'for', 'is', 'are', 'there', 'price', 'of', 'how', 'much', 'show', 'me', 'please', 'available', 'in', 'stock', 'got', 'buy', 'get', 'it', 'its', 'this', 'sell', 'cost', 'hi', 'hello', 'good', 'morning', 'afternoon', 'evening', 'justgadget', 'abeg', 'nawa', 'ne'])
 
 export function searchTerms(query: string) {
   return query

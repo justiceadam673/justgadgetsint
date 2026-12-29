@@ -1,5 +1,7 @@
+import { readBudget } from '@/lib/budget'
 import { formatNaira } from '@/lib/catalog'
-import { deviceWords, repeatFamily, variantWords } from '@/lib/devices'
+import { brandWords, deviceWords, findDevices, repeatFamily, variantWords } from '@/lib/devices'
+import { correctGadgetNames } from '@/lib/gadget-spelling'
 import { describePrice, fullItemName, type PriceList, type PriceListItem, type PriceListSection } from '@/lib/price-list'
 
 /** Finds price list items for the assistant. Only selling prices exist in the list. */
@@ -19,8 +21,8 @@ const modelWords = (value: string) => deviceWords(value).filter((word) => !optio
 const singular = (word: string) => (word.length > 3 ? word.replace(/s$/, '') : word)
 const allRows = (list: PriceList): PricedRow[] => list.flatMap((section) => section.items.map((item) => ({ section, item })))
 
-function namesModel(words: string[], model: string[]) {
-  if (!model.length || !model.some((word) => /\d/.test(word) || word.length > 3)) return false
+function namesModel(words: string[], model: string[], short = false) {
+  if (!model.length || (!short && !model.some((word) => /\d/.test(word) || word.length > 3))) return false
   return words.some((_, start) => {
     if (!model.every((word, i) => words[start + i] === word)) return false
     // "iPhone 13 Pro" must not be answered with the price of an iPhone 13.
@@ -29,19 +31,62 @@ function namesModel(words: string[], model: string[]) {
   })
 }
 
-/** The items for the models named in a message, such as "iPhone 13 128GB". */
-export function findPricedModels(message: string, list: PriceList): PricedRow[] {
-  const all = repeatFamily(deviceWords(message))
-  const words = all.filter((word) => !optionalWords.has(word))
-  const makers = new Set(list.filter((section) => !isLaptops(section)).map((section) => section.brand.toLowerCase().split(' ')[0]))
-  const namedMakers = all.filter((word) => makers.has(word) || otherMakers.has(word))
+/** Words that mean the same maker. */
+const makerGroups = [['samsung', 'galaxy'], ['google', 'pixel'], ['apple', 'iphone'], ['xiaomi', 'redmi', 'poco']]
+/** Left out in short names such as "13 pro max", "note 14" or "7a". */
+const familyWords = new Set(['iphone', 'redmi', 'pixel'])
 
-  let rows = allRows(list).filter(({ section, item }) => {
-    if (isLaptops(section)) return false
-    // "Oppo A57" is not a Samsung A57.
-    if (namedMakers.length && !namedMakers.includes(section.brand.toLowerCase().split(' ')[0]) && !namedMakers.includes(deviceWords(item.name)[0])) return false
-    return namesModel(words, modelWords(item.name.split('(')[0]))
-  })
+/** False for "Oppo A57" when the row is a Samsung A57. */
+function sameMaker(asked: string[], { section, item }: PricedRow) {
+  const own = new Set(deviceWords(`${section.brand} ${item.name}`))
+  for (const group of makerGroups) if (group.some((word) => own.has(word))) group.forEach((word) => own.add(word))
+  const makers = asked.filter((word) => brandWords.has(word) && word !== 'nothing')
+  return !makers.length || makers.some((word) => own.has(word))
+}
+
+const rowModel = ({ item }: PricedRow) => modelWords(item.name.split('(')[0])
+
+function askedWords(message: string, list: PriceList) {
+  const all = repeatFamily(deviceWords(correctGadgetNames(message, list)))
+  return { all, words: all.filter((word) => !optionalWords.has(word)) }
+}
+
+/** Keeps the size, network or price a shopper asked for, unless nothing has it. */
+function narrowRows(rows: PricedRow[], message: string) {
+  const narrow = (test: (row: PricedRow) => boolean) => {
+    const some = rows.filter(test)
+    if (some.length) rows = some
+  }
+  const text = message.toLowerCase()
+  const sizes = [
+    ...[...text.matchAll(/\b(\d+)\s*(gb|tb)\b/g)].map((match) => `${match[1]}${match[2]}`),
+    // "a16 128/6" and "iphone 13 pro 256"
+    ...[...text.matchAll(/\b(\d{1,3})\s*[/+]\s*(\d{1,3})\b/g)].flatMap((match) => [`${match[1]}gb`, `${match[2]}gb`]),
+    ...[...text.matchAll(/(?<![\d,.])(64|128|256|512)(?![\d,.]*\d)\b/g)].map((match) => `${match[1]}gb`),
+  ]
+  for (const size of new Set(sizes)) narrow(({ item }) => new RegExp(`\\b${size}\\b`, 'i').test(item.name))
+  if (/\b5g\b/.test(text)) narrow(({ item }) => /\b5g\b/i.test(item.name))
+  // The website's "Ask" message carries the price, which tells two equal models apart.
+  const amounts = [...text.matchAll(/₦\s*(\d[\d,]*)/g)].map((match) => Number(match[1].replace(/,/g, '')))
+  if (amounts.length) narrow(({ item }) => item.price !== null && amounts.includes(item.price))
+  return rows
+}
+
+/** The items for the models named in a message, such as "iPhone 13 128GB" or "13 pro max". */
+export function findPricedModels(message: string, list: PriceList): PricedRow[] {
+  const { all, words } = askedWords(message, list)
+  const models = allRows(list).filter((row) => !isLaptops(row.section) && sameMaker(all, row))
+
+  let rows = models.filter((row) => namesModel(words, rowModel(row)))
+  if (!rows.length) {
+    rows = models.filter((row) => {
+      const model = rowModel(row)
+      const short = model.filter((word) => !familyWords.has(word))
+      if (short.length === model.length) return false
+      // A bare "13" could be anything, so a short name needs a second word or a letter.
+      return (short.length > 1 || /^(\d+[a-z]|x[rs]|[a-z]\d+)$/.test(short[0] ?? '')) && namesModel(words, short, true)
+    })
+  }
 
   if (!rows.length) {
     const scored = allRows(list)
@@ -53,22 +98,23 @@ export function findPricedModels(message: string, list: PriceList): PricedRow[] 
     const best = Math.max(0, ...scored.map(({ score }) => score))
     rows = best ? scored.filter(({ score }) => score === best).map(({ row }) => row) : []
   }
-
-  const sizes = [...message.matchAll(/\b(\d+)\s*(gb|tb)\b/gi)].map((match) => `${match[1]}${match[2]}`.toLowerCase())
-  const narrow = (test: (row: PricedRow) => boolean) => {
-    const some = rows.filter(test)
-    if (some.length) rows = some
-  }
-  for (const size of sizes) narrow(({ item }) => new RegExp(`\\b${size}\\b`, 'i').test(item.name))
-  if (all.includes('5g')) narrow(({ item }) => /\b5g\b/i.test(item.name))
-  return rows
+  return narrowRows(rows, message)
 }
 
-const otherMakers = new Set('apple oppo vivo itel nokia realme oneplus huawei honor motorola sony gionee umidigi blackview poco nothing'.split(' '))
+/** Other versions of a named model, for when the exact one is not on the list: "iPhone 13 mini" finds the other iPhone 13s. */
+export function findCloseModels(message: string, list: PriceList): PricedRow[] {
+  const { all, words } = askedWords(message, list)
+  const rows = allRows(list).filter((row) => {
+    if (isLaptops(row.section) || !sameMaker(all, row)) return false
+    const base = rowModel(row).filter((word) => !variantWords.has(word) && !furtherVariants.has(word))
+    return base.some((word) => /\d/.test(word)) && words.some((_, start) => base.every((word, i) => words[start + i] === word))
+  })
+  return narrowRows(rows, message)
+}
 
 /** The items of the kinds a message talks about, such as "Samsung phones" or "laptops". */
 function rowsOfKind(message: string, list: PriceList) {
-  const words = new Set(deviceWords(message).map(singular))
+  const words = new Set(deviceWords(correctGadgetNames(message, list)).map(singular))
   const has = (...options: string[]) => options.some((word) => words.has(word))
   const byBrand = list.filter((section) => section.brand.toLowerCase().split(' ').some((word) => has(singular(word))))
   if (byBrand.length) return { named: true, rows: allRows(byBrand) }
@@ -106,7 +152,7 @@ export function describeRows(rows: PricedRow[]) {
 }
 
 /** What the list offers for a kind of gadget or a budget, or an empty string when the message names neither. */
-export function describePriceRange(message: string, list: PriceList, budget: number | null) {
+export function describePriceRange(message: string, list: PriceList, budget: number | null, where = 'open Price list in the menu') {
   const { named, rows } = rowsOfKind(message, list)
   if (budget) {
     const fits = rows
@@ -119,7 +165,7 @@ export function describePriceRange(message: string, list: PriceList, budget: num
   if (rows.length <= maximumRows) return `On our price list:\n${describeRows(rows)}`
   const prices = range(rows)
   const kinds = [...new Set(rows.map(({ section }) => section.brand))]
-  return `Our price list has ${rows.length} items for ${kinds.join(', ')}${prices ? `, ${prices}` : ''}. Tell me the model for its price, or open Price list in the menu to see them all.`
+  return `Our price list has ${rows.length} items for ${kinds.join(', ')}${prices ? `, ${prices}` : ''}. Tell me the model for its price, or ${where} for all of them.`
 }
 
 export function describeWholeList(list: PriceList) {
@@ -130,6 +176,22 @@ export function describeWholeList(list: PriceList) {
       return `- ${brand}: ${prices || 'ask for price'}`
     })
     .join('\n')
+}
+
+/** One answer for a chat message, or an empty string when the list has nothing to say about it. */
+export function answerFromPriceList(message: string, list: PriceList, where: string) {
+  if (!list.length) return ''
+  const listed = findPricedModels(message, list)
+  if (listed.length) return `On our price list:\n${describeRows(listed)}`
+  if (/price ?list|list of prices|^\W*prices?\W*$/i.test(message)) {
+    return `Our prices:\n${describeWholeList(list)}\n\nSend me a model for its price, or ${where} for every item.`
+  }
+  const close = findCloseModels(message, list)
+  if (close.length) return `That exact model is not on our price list. The closest we have:\n${describeRows(close)}`
+  // "iPhone 7" is a model we do not list, not a request for every iPhone.
+  const { mentions, unknown } = findDevices(correctGadgetNames(message, list))
+  if (mentions.length || unknown.length) return ''
+  return describePriceRange(message, list, readBudget(message), where)
 }
 
 /** The part of the list an AI model needs for this chat. The whole list would use up free limits. */
