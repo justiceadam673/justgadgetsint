@@ -1,12 +1,14 @@
 import { clientIp, errorResponse } from '@/lib/api'
 import { isAdminRequestContext } from '@/lib/auth'
 import { rateLimit } from '@/lib/rate-limit'
+import { checkAdminPassword } from '@/lib/admin-password'
 import {
   adminSessionCookie,
   clearAdminSessionCookie,
   createAdminSession,
   hasValidAdminSession,
   isAdminSessionConfigured,
+  matchesEnvAdminPassword,
 } from '@/lib/admin-auth'
 
 export const runtime = 'nodejs'
@@ -51,7 +53,9 @@ export async function POST(request: Request) {
     return Response.json({ error: 'A valid admin password is required' }, { status: 400 })
   }
 
-  const session = createAdminSession(body.password)
+  const session = (await checkAdminPassword(body.password, matchesEnvAdminPassword))
+    ? createAdminSession()
+    : null
   if (!session) {
     return Response.json({ error: 'Invalid admin password' }, { status: 401 })
   }
